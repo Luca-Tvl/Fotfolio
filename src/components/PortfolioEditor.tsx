@@ -1,0 +1,1092 @@
+"use client";
+
+import { useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import ReactGridLayout, { type Layout } from "react-grid-layout";
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
+  Eye,
+  Globe,
+  Grid,
+  ImagePlus,
+  Loader2,
+  Lock,
+  Maximize2,
+  Minimize2,
+  Pencil,
+  Save,
+  Settings2,
+  SlidersHorizontal,
+  Trash2,
+  UploadCloud,
+  X,
+} from "lucide-react";
+import { useContainerWidth } from "@/hooks/useContainerWidth";
+
+export interface EditorPhoto {
+  id: string;
+  imageUrl: string;
+  title: string | null;
+  caption: string | null;
+  objectFit: string;
+  naturalWidth: number;
+  naturalHeight: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface EditorPortfolio {
+  id: string;
+  title: string;
+  slug: string;
+  description: string | null;
+  isPublic: boolean;
+  theme: string;
+  maxWidth: number;
+  gap: number;
+  rowHeight: number;
+  compactVertical: boolean;
+  photos: EditorPhoto[];
+}
+
+async function measureImageFile(
+  file: File
+): Promise<{ naturalWidth: number; naturalHeight: number }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new window.Image();
+    img.onload = () => {
+      const naturalWidth = img.naturalWidth || 1200;
+      const naturalHeight = img.naturalHeight || 800;
+      URL.revokeObjectURL(url);
+      resolve({ naturalWidth, naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({ naturalWidth: 1200, naturalHeight: 800 });
+    };
+    img.src = url;
+  });
+}
+
+export function PortfolioEditor({
+  initialPortfolio,
+  username,
+}: {
+  initialPortfolio: EditorPortfolio;
+  username: string;
+}) {
+  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { containerRef, width, mounted } = useContainerWidth(1200);
+
+  // Portfolio settings state
+  const [title, setTitle] = useState(initialPortfolio.title);
+  const [slug, setSlug] = useState(initialPortfolio.slug);
+  const [description, setDescription] = useState(
+    initialPortfolio.description || ""
+  );
+  const [isPublic, setIsPublic] = useState(initialPortfolio.isPublic);
+  const [theme, setTheme] = useState<"dark" | "light">(
+    initialPortfolio.theme === "light" ? "light" : "dark"
+  );
+  const [maxWidth, setMaxWidth] = useState<number>(
+    initialPortfolio.maxWidth ?? 1200
+  );
+  const [gap, setGap] = useState(initialPortfolio.gap);
+  const [rowHeight, setRowHeight] = useState(initialPortfolio.rowHeight);
+  const [compactVertical, setCompactVertical] = useState(
+    initialPortfolio.compactVertical
+  );
+
+  // Photos & Grid state
+  const [photos, setPhotos] = useState<EditorPhoto[]>(initialPortfolio.photos);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showGuides, setShowGuides] = useState(true);
+  const [isDirty, setIsDirty] = useState(false);
+
+  // Upload & Save state
+  const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // Photo caption modal
+  const [editingPhoto, setEditingPhoto] = useState<EditorPhoto | null>(null);
+  const [photoTitleInput, setPhotoTitleInput] = useState("");
+  const [photoCaptionInput, setPhotoCaptionInput] = useState("");
+  const [savingPhotoMeta, setSavingPhotoMeta] = useState(false);
+
+  const publicPath = `/u/${username}/${slug}`;
+
+  function copyPublicLink() {
+    navigator.clipboard.writeText(`${window.location.origin}${publicPath}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function handleFilesUpload(fileList: FileList | File[]) {
+    const files = Array.from(fileList).filter((f) =>
+      f.type.startsWith("image/")
+    );
+    if (files.length === 0) return;
+
+    setUploading(true);
+    setError(null);
+
+    try {
+      // Save unsaved layout positions first so new photos append cleanly below
+      if (isDirty) {
+        await persistAll(true);
+      }
+
+      const meta = await Promise.all(
+        files.map(async (file) => {
+          const dims = await measureImageFile(file);
+          return {
+            naturalWidth: dims.naturalWidth,
+            naturalHeight: dims.naturalHeight,
+          };
+        })
+      );
+
+      const formData = new FormData();
+      files.forEach((f) => formData.append("files", f));
+      formData.append("meta", JSON.stringify(meta));
+
+      const res = await fetch(`/api/portfolios/${initialPortfolio.id}/photos`, {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Error al subir las fotos.");
+        return;
+      }
+
+      setPhotos((prev) => [...prev, ...data.photos]);
+      router.refresh();
+    } catch {
+      setError("Error de red al subir las imágenes.");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }
+
+  function syncLayoutToState(nextLayout: Layout[]) {
+    const map = new Map(nextLayout.map((item) => [item.i, item]));
+    setPhotos((prev) =>
+      prev.map((photo) => {
+        const l = map.get(photo.id);
+        if (!l) return photo;
+        return {
+          ...photo,
+          x: l.x,
+          y: l.y,
+          w: l.w,
+          h: l.h,
+        };
+      })
+    );
+    setIsDirty(true);
+  }
+
+  function applyQuickPreset(photoId: string, w: number, h: number) {
+    setPhotos((prev) =>
+      prev.map((p) => {
+        if (p.id !== photoId) return p;
+        const clampedX = Math.min(p.x, 12 - w);
+        return { ...p, x: Math.max(0, clampedX), w, h };
+      })
+    );
+    setIsDirty(true);
+  }
+
+  async function toggleObjectFit(photo: EditorPhoto) {
+    const nextFit = photo.objectFit === "contain" ? "cover" : "contain";
+    setPhotos((prev) =>
+      prev.map((p) => (p.id === photo.id ? { ...p, objectFit: nextFit } : p))
+    );
+
+    await fetch(`/api/portfolios/${initialPortfolio.id}/photos/${photo.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ objectFit: nextFit }),
+    });
+  }
+
+  async function handleDeletePhoto(photoId: string) {
+    const prevPhotos = photos;
+    setPhotos((prev) => prev.filter((p) => p.id !== photoId));
+
+    const res = await fetch(
+      `/api/portfolios/${initialPortfolio.id}/photos/${photoId}`,
+      { method: "DELETE" }
+    );
+    if (!res.ok) {
+      setPhotos(prevPhotos);
+      setError("No se pudo eliminar la foto.");
+    }
+  }
+
+  function openPhotoMetaModal(photo: EditorPhoto) {
+    setEditingPhoto(photo);
+    setPhotoTitleInput(photo.title || "");
+    setPhotoCaptionInput(photo.caption || "");
+  }
+
+  async function handleSavePhotoMeta(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingPhoto) return;
+
+    setSavingPhotoMeta(true);
+    try {
+      const res = await fetch(
+        `/api/portfolios/${initialPortfolio.id}/photos/${editingPhoto.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: photoTitleInput,
+            caption: photoCaptionInput,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (res.ok) {
+        setPhotos((prev) =>
+          prev.map((p) =>
+            p.id === editingPhoto.id
+              ? {
+                  ...p,
+                  title: data.photo.title,
+                  caption: data.photo.caption,
+                }
+              : p
+          )
+        );
+        setEditingPhoto(null);
+      }
+    } finally {
+      setSavingPhotoMeta(false);
+    }
+  }
+
+  async function persistAll(silent = false) {
+    setSaving(true);
+    if (!silent) setError(null);
+
+    try {
+      const [settingsRes, layoutRes] = await Promise.all([
+        fetch(`/api/portfolios/${initialPortfolio.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title,
+            slug,
+            description,
+            isPublic,
+            theme,
+            maxWidth,
+            gap,
+            rowHeight,
+            compactVertical,
+          }),
+        }),
+        fetch(`/api/portfolios/${initialPortfolio.id}/layout`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: photos.map((p) => ({
+              id: p.id,
+              x: p.x,
+              y: p.y,
+              w: p.w,
+              h: p.h,
+            })),
+          }),
+        }),
+      ]);
+
+      const settingsData = await settingsRes.json();
+      if (!settingsRes.ok) {
+        setError(settingsData.error || "Error al guardar la configuración.");
+        return;
+      }
+
+      if (!layoutRes.ok) {
+        setError("Error al guardar las posiciones de la grilla.");
+        return;
+      }
+
+      setSlug(settingsData.portfolio.slug);
+      setIsDirty(false);
+      if (!silent) {
+        setSavedNotice(true);
+        setTimeout(() => setSavedNotice(false), 2500);
+      }
+      router.refresh();
+    } catch {
+      if (!silent) setError("Error de conexión al guardar.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const layout: Layout[] = photos.map((p) => ({
+    i: p.id,
+    x: p.x,
+    y: p.y,
+    w: p.w,
+    h: p.h,
+    minW: 2,
+    maxW: 12,
+    minH: 2,
+    maxH: 20,
+  }));
+
+  const effectiveRowHeight = Math.max(
+    40,
+    Math.round(rowHeight * (width / 1200))
+  );
+
+  const isLight = theme === "light";
+
+  return (
+    <div className="min-h-screen pb-20">
+      {/* Top Editor Action Bar */}
+      <div className="sticky top-16 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Portfolios</span>
+            </Link>
+
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="font-serif text-lg font-semibold text-white">
+                  {title}
+                </h1>
+                {isPublic ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                    <Globe className="h-3 w-3" />
+                    Público
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-400">
+                    <Lock className="h-3 w-3" />
+                    Privado
+                  </span>
+                )}
+
+                {isDirty && (
+                  <span className="rounded-full bg-amber-400/15 border border-amber-400/30 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                    Cambios sin guardar
+                  </span>
+                )}
+                {savedNotice && !isDirty && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
+                    <Check className="h-3 w-3" />
+                    Guardado
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+              onChange={(e) => {
+                if (e.target.files) handleFilesUpload(e.target.files);
+              }}
+              className="hidden"
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-400/20 disabled:opacity-60 transition"
+            >
+              {uploading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ImagePlus className="h-4 w-4" />
+              )}
+              <span>{uploading ? "Subiendo..." : "Subir Fotos"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowGuides((v) => !v)}
+              title="Mostrar u ocultar columnas guía"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                showGuides
+                  ? "border-zinc-700 bg-zinc-800 text-zinc-100"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
+              }`}
+            >
+              <Grid className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Guías</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowSettings((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
+                showSettings
+                  ? "border-amber-400 bg-zinc-800 text-white"
+                  : "border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
+              <span>Ajustes y Diseño</span>
+            </button>
+
+            {isPublic && (
+              <>
+                <button
+                  type="button"
+                  onClick={copyPublicLink}
+                  title="Copiar enlace público"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-300 hover:text-white transition"
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+
+                <Link
+                  href={publicPath}
+                  target="_blank"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Ver público</span>
+                  <ExternalLink className="h-3 w-3 opacity-60" />
+                </Link>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => persistAll(false)}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-60 transition shadow-sm"
+            >
+              {saving ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              <span>Guardar cambios</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Collapsible Design & Metadata Settings Drawer */}
+        {showSettings && (
+          <div className="border-t border-zinc-800 bg-zinc-900/95">
+            <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
+              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Título del Portfolio
+                  </label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => {
+                      setTitle(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Enlace público (slug)
+                  </label>
+                  <div className="flex items-center rounded-xl border border-zinc-800 bg-zinc-950 focus-within:border-amber-400">
+                    <span className="pl-3 pr-1 text-xs text-zinc-500">
+                      /u/{username}/
+                    </span>
+                    <input
+                      type="text"
+                      value={slug}
+                      onChange={(e) => {
+                        setSlug(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      className="w-full rounded-r-xl bg-transparent py-2 pr-3 text-sm text-zinc-100 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Visibilidad y Tema
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsPublic((v) => !v);
+                        setIsDirty(true);
+                      }}
+                      className={`rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                        isPublic
+                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                          : "border-zinc-700 bg-zinc-950 text-zinc-300"
+                      }`}
+                    >
+                      {isPublic ? "Público" : "Borrador privado"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTheme((t) => (t === "dark" ? "light" : "dark"));
+                        setIsDirty(true);
+                      }}
+                      className="rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-200 hover:border-amber-400/50 transition"
+                    >
+                      Tema: {theme === "dark" ? "Oscuro" : "Claro"}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Modo de posicionamiento
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompactVertical((v) => !v);
+                      setIsDirty(true);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-200 hover:border-zinc-700"
+                  >
+                    <span>
+                      {compactVertical
+                        ? "Auto-compactar hacia arriba"
+                        : "Posición libre (permite huecos)"}
+                    </span>
+                    <Settings2 className="h-3.5 w-3.5 text-amber-400" />
+                  </button>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    Descripción del portfolio
+                  </label>
+                  <input
+                    type="text"
+                    value={description}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    placeholder="Breve texto introductorio que se verá en el encabezado público..."
+                    className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <span>Ancho de la grilla</span>
+                    <span className="text-amber-400">
+                      {maxWidth === 0 ? "100% (Completo)" : `${maxWidth}px`}
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="range"
+                      min={600}
+                      max={1800}
+                      step={20}
+                      value={maxWidth === 0 ? 1800 : maxWidth}
+                      onChange={(e) => {
+                        setMaxWidth(Number(e.target.value));
+                        setIsDirty(true);
+                      }}
+                      className="w-full accent-amber-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMaxWidth((w) => (w === 0 ? 1200 : 0));
+                        setIsDirty(true);
+                      }}
+                      className={`shrink-0 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                        maxWidth === 0
+                          ? "border-amber-400 bg-amber-400 text-zinc-950"
+                          : "border-zinc-700 bg-zinc-950 text-zinc-300 hover:text-white"
+                      }`}
+                    >
+                      100%
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <span>Espaciado entre fotos</span>
+                    <span className="text-amber-400">{gap}px</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={0}
+                    max={36}
+                    step={4}
+                    value={gap}
+                    onChange={(e) => {
+                      setGap(Number(e.target.value));
+                      setIsDirty(true);
+                    }}
+                    className="w-full accent-amber-400"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                    <span>Altura base de fila</span>
+                    <span className="text-amber-400">{rowHeight}px</span>
+                  </label>
+                  <input
+                    type="range"
+                    min={60}
+                    max={150}
+                    step={10}
+                    value={rowHeight}
+                    onChange={(e) => {
+                      setRowHeight(Number(e.target.value));
+                      setIsDirty(true);
+                    }}
+                    className="w-full accent-amber-400"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Main Editor Workspace */}
+      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+        {error && (
+          <div className="mb-6 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            <span>{error}</span>
+            <button onClick={() => setError(null)}>
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Instructions + Dropzone Bar */}
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragActive(true);
+          }}
+          onDragLeave={() => setDragActive(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragActive(false);
+            if (e.dataTransfer.files?.length) {
+              handleFilesUpload(e.dataTransfer.files);
+            }
+          }}
+          className={`mb-6 flex flex-col items-center justify-between gap-4 rounded-2xl border border-dashed p-5 transition sm:flex-row ${
+            dragActive
+              ? "border-amber-400 bg-amber-400/10"
+              : "border-zinc-800 bg-zinc-900/40"
+          }`}
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-400">
+              <UploadCloud className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-zinc-200">
+                Arrastrá y soltá fotos acá, o usá el botón{" "}
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="text-amber-400 underline hover:text-amber-300"
+                >
+                  seleccionar archivos
+                </button>
+              </p>
+              <p className="text-xs text-zinc-400">
+                Mové cada foto arrastrándola en la grilla y estirá su esquina
+                inferior derecha (o usá los tamaños rápidos) para armar tu
+                composición.
+              </p>
+            </div>
+          </div>
+
+          <div className="text-xs text-zinc-500 shrink-0">
+            Grilla de 12 columnas · {photos.length}{" "}
+            {photos.length === 1 ? "foto" : "fotos"}
+          </div>
+        </div>
+
+        {/* Quick Grid Width Control Bar */}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mr-1">
+              Ancho de grilla:
+            </span>
+            {[
+              { label: "Angosta", value: 760 },
+              { label: "Media", value: 980 },
+              { label: "Estándar", value: 1200 },
+              { label: "Amplia", value: 1480 },
+              { label: "100% Completa", value: 0 },
+            ].map((preset) => {
+              const active = maxWidth === preset.value;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setMaxWidth(preset.value);
+                    setIsDirty(true);
+                  }}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    active
+                      ? "bg-amber-400 text-zinc-950 font-semibold"
+                      : "bg-zinc-950 text-zinc-300 border border-zinc-800 hover:border-zinc-700 hover:text-white"
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-3 min-w-[220px] flex-1 sm:flex-initial">
+            <input
+              type="range"
+              min={600}
+              max={1800}
+              step={20}
+              value={maxWidth === 0 ? 1800 : maxWidth}
+              onChange={(e) => {
+                setMaxWidth(Number(e.target.value));
+                setIsDirty(true);
+              }}
+              aria-label="Ajustar ancho de grilla en píxeles"
+              className="w-full sm:w-40 accent-amber-400"
+            />
+            <span className="w-20 text-right font-mono text-xs text-amber-400">
+              {maxWidth === 0 ? "100%" : `${maxWidth}px`}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Live Themed Canvas Preview + Interactive Bento Grid (supports wider than max-w-7xl!) */}
+      <div className="mx-auto w-full px-4 sm:px-6 lg:px-8">
+        <div
+          className={`mx-auto w-full rounded-3xl border p-4 sm:p-8 transition-colors ${
+            isLight
+              ? "border-stone-200 bg-stone-50 text-stone-900"
+              : "border-zinc-800/80 bg-zinc-950 text-zinc-100"
+          }`}
+        >
+          {/* Preview Header */}
+          <div className="mb-8 text-center">
+            <h2 className="font-serif text-3xl sm:text-4xl font-semibold">
+              {title}
+            </h2>
+            {description && (
+              <p
+                className={`mx-auto mt-2 max-w-2xl text-sm sm:text-base ${
+                  isLight ? "text-stone-600" : "text-zinc-400"
+                }`}
+              >
+                {description}
+              </p>
+            )}
+          </div>
+
+          <div
+            ref={containerRef}
+            style={{ maxWidth: maxWidth > 0 ? `${maxWidth}px` : "100%" }}
+            className="relative mx-auto w-full min-h-[420px]"
+          >
+            {/* 12-column subtle visual guide */}
+            {showGuides && photos.length > 0 && (
+              <div
+                className="pointer-events-none absolute inset-0 grid grid-cols-12"
+                style={{ gap: `${gap}px` }}
+              >
+                {Array.from({ length: 12 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className={`h-full rounded-lg border border-dashed ${
+                      isLight
+                        ? "border-stone-300/60 bg-stone-200/20"
+                        : "border-zinc-800/60 bg-zinc-900/15"
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+
+            {photos.length === 0 ? (
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed py-28 text-center transition ${
+                  isLight
+                    ? "border-stone-300 hover:border-amber-500 bg-stone-100/70"
+                    : "border-zinc-800 hover:border-amber-400/60 bg-zinc-900/30"
+                }`}
+              >
+                <ImagePlus className="mb-3 h-10 w-10 text-amber-400" />
+                <p className="font-serif text-xl font-medium">
+                  Tu lienzo está listo para tus primeras fotos
+                </p>
+                <p
+                  className={`mt-1 text-sm ${
+                    isLight ? "text-stone-500" : "text-zinc-400"
+                  }`}
+                >
+                  Hacé clic o soltá varias imágenes a la vez (JPG, PNG, WEBP,
+                  AVIF)
+                </p>
+              </div>
+            ) : (
+              mounted && (
+                <div className="fotfolio-editor-grid relative z-10">
+                  <ReactGridLayout
+                    className="layout"
+                    layout={layout}
+                    cols={12}
+                    rowHeight={effectiveRowHeight}
+                    width={width}
+                    margin={[gap, gap]}
+                    containerPadding={[0, 0]}
+                    compactType={compactVertical ? "vertical" : null}
+                    preventCollision={!compactVertical}
+                    draggableCancel=".no-drag"
+                    onDragStop={(nextLayout) => syncLayoutToState(nextLayout)}
+                    onResizeStop={(nextLayout) => syncLayoutToState(nextLayout)}
+                  >
+                    {photos.map((photo) => (
+                      <div
+                        key={photo.id}
+                        className={`group relative overflow-hidden rounded-xl select-none shadow-sm cursor-grab active:cursor-grabbing ${
+                          isLight ? "bg-stone-200" : "bg-zinc-900"
+                        }`}
+                      >
+                        <img
+                          src={photo.imageUrl}
+                          alt={photo.title || "Foto del portfolio"}
+                          draggable={false}
+                          className={`h-full w-full pointer-events-none transition duration-200 ${
+                            photo.objectFit === "contain"
+                              ? "object-contain p-2"
+                              : "object-cover"
+                          }`}
+                        />
+
+                        {/* Dimensions badge top-left */}
+                        <div className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[11px] font-mono text-zinc-200 opacity-0 group-hover:opacity-100 transition backdrop-blur-sm">
+                          {photo.w} × {photo.h}
+                        </div>
+
+                        {/* Quick Controls top-right (.no-drag prevents drag start on buttons) */}
+                        <div className="no-drag absolute right-2.5 top-2.5 flex flex-wrap items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition">
+                          <div className="hidden sm:flex items-center gap-0.5 rounded-lg bg-black/75 p-1 backdrop-blur-md border border-white/10">
+                            <button
+                              type="button"
+                              onClick={() => applyQuickPreset(photo.id, 4, 4)}
+                              title="Cuadrada (4×4)"
+                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                            >
+                              1:1
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyQuickPreset(photo.id, 6, 4)}
+                              title="Horizontal media (6×4)"
+                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                            >
+                              6×4
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyQuickPreset(photo.id, 4, 6)}
+                              title="Vertical (4×6)"
+                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                            >
+                              4×6
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyQuickPreset(photo.id, 8, 6)}
+                              title="Destacada grande (8×6)"
+                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                            >
+                              8×6
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => applyQuickPreset(photo.id, 12, 6)}
+                              title="Ancho completo (12×6)"
+                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                            >
+                              12×6
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => toggleObjectFit(photo)}
+                            title={
+                              photo.objectFit === "contain"
+                                ? "Cambiar a Llenar bloque (Cover)"
+                                : "Cambiar a Mostrar entera (Contain)"
+                            }
+                            className="rounded-lg bg-black/75 p-1.5 text-zinc-200 hover:bg-black hover:text-amber-300 border border-white/10 backdrop-blur-md"
+                          >
+                            {photo.objectFit === "contain" ? (
+                              <Maximize2 className="h-3.5 w-3.5" />
+                            ) : (
+                              <Minimize2 className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openPhotoMetaModal(photo)}
+                            title="Editar título y pie de foto"
+                            className="rounded-lg bg-black/75 p-1.5 text-zinc-200 hover:bg-black hover:text-amber-300 border border-white/10 backdrop-blur-md"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePhoto(photo.id)}
+                            title="Eliminar foto"
+                            className="rounded-lg bg-black/75 p-1.5 text-zinc-300 hover:bg-red-600 hover:text-white border border-white/10 backdrop-blur-md"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        {/* Title overlay bottom */}
+                        {photo.title && (
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-3 pt-8">
+                            <p className="truncate text-xs font-medium text-white">
+                              {photo.title}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </ReactGridLayout>
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Edit Photo Title / Caption Modal */}
+      {editingPhoto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-serif text-xl font-semibold text-white">
+                Información de la foto
+              </h3>
+              <button
+                onClick={() => setEditingPhoto(null)}
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSavePhotoMeta} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium uppercase tracking-wider text-zinc-400">
+                  Título (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={photoTitleInput}
+                  onChange={(e) => setPhotoTitleInput(e.target.value)}
+                  placeholder="Ej. Amanecer en Patagonia"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 focus:border-amber-400 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium uppercase tracking-wider text-zinc-400">
+                  Descripción / Datos EXIF / Historia (opcional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={photoCaptionInput}
+                  onChange={(e) => setPhotoCaptionInput(e.target.value)}
+                  placeholder="Ej. 35mm · f/2.8 · ISO 400 — Tomada en El Chaltén"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 focus:border-amber-400 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingPhoto(null)}
+                  className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-400 hover:text-white"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPhotoMeta}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300"
+                >
+                  {savingPhotoMeta && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  <span>Guardar</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

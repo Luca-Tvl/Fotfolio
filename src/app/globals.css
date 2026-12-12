@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import "react-grid-layout/css/styles.css";
+@import "react-resizable/css/styles.css";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-zinc-950 text-zinc-100 antialiased selection:bg-amber-400/30 selection:text-amber-200;
+}
+
+/* Custom react-grid-layout styling for Fotfolio Bento Editor */
+.react-grid-item.react-grid-placeholder {
+  background: rgba(251, 191, 36, 0.16) !important;
+  border: 2px dashed rgba(251, 191, 36, 0.75) !important;
+  border-radius: 0.75rem !important;
+  opacity: 1 !important;
+}
+
+.fotfolio-editor-grid .react-grid-item > .react-resizable-handle {
+  width: 28px;
+  height: 28px;
+  bottom: 6px;
+  right: 6px;
+  background-image: none;
+  z-index: 30;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.fotfolio-editor-grid .react-grid-item:hover > .react-resizable-handle,
+.fotfolio-editor-grid .react-grid-item.resizing > .react-resizable-handle {
+  opacity: 1;
+}
+
+.fotfolio-editor-grid .react-grid-item > .react-resizable-handle::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 14px;
+  height: 14px;
+  border-right: 3px solid #fbbf24;
+  border-bottom: 3px solid #fbbf24;
+  border-bottom-right-radius: 3px;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
+}

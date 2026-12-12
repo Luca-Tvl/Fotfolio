@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String      @id @default(cuid())
+  username     String      @unique
+  email        String      @unique
+  passwordHash String
+  displayName  String
+  bio          String?
+  avatarUrl    String?
+  location     String?
+  contactEmail String?
+  phone        String?
+  website      String?
+  instagram    String?
+  portfolios   Portfolio[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model Portfolio {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title           String
+  slug            String
+  description     String?
+  isPublic        Boolean     @default(true)
+  theme           String      @default("dark")
+  maxWidth        Int         @default(1200)
+  gap             Int         @default(16)
+  rowHeight       Int         @default(90)
+  compactVertical Boolean     @default(true)
+  photos          PhotoItem[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@unique([userId, slug])
+}
+
+model PhotoItem {
+  id            String    @id @default(cuid())
+  portfolioId   String
+  portfolio     Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  imageUrl      String
+  title         String?
+  caption       String?
+  objectFit     String    @default("cover")
+  naturalWidth  Int       @default(1200)
+  naturalHeight Int       @default(800)
+  x             Int       @default(0)
+  y             Int       @default(0)
+  w             Int       @default(4)
+  h             Int       @default(4)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}

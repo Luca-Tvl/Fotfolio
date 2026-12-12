@@ -1,0 +1,170 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+
+const UPLOAD_DIR = path.join(process.cwd(), "storage", "uploads");
+
+const ALLOWED_MIME_TO_EXT: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/avif": "avif",
+};
+
+const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+
+function getCloudinaryConfig() {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+  if (cloudName && apiKey && apiSecret) {
+    return { cloudName, apiKey, apiSecret };
+  }
+  return null;
+}
+
+function signCloudinaryParams(
+  params: Record<string, string | number>,
+  apiSecret: string
+): string {
+  const serialized = Object.keys(params)
+    .sort()
+    .map((key) => `${key}=${params[key]}`)
+    .join("&");
+  return crypto
+    .createHash("sha1")
+    .update(`${serialized}${apiSecret}`)
+    .digest("hex");
+}
+
+function extractCloudinaryPublicId(imageUrl: string): string | null {
+  try {
+    const parsed = new URL(imageUrl);
+    if (!parsed.hostname.endsWith("cloudinary.com")) return null;
+    const marker = "/upload/";
+    const idx = parsed.pathname.indexOf(marker);
+    if (idx === -1) return null;
+    let rest = parsed.pathname.slice(idx + marker.length);
+    rest = rest.replace(/^v\d+\//, "");
+    const lastDot = rest.lastIndexOf(".");
+    return lastDot > 0 ? rest.slice(0, lastDot) : rest;
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureUploadDir() {
+  await fs.mkdir(UPLOAD_DIR, { recursive: true });
+}
+
+export async function saveUploadedImage(file: File): Promise<string> {
+  const ext = ALLOWED_MIME_TO_EXT[file.type];
+  if (!ext) {
+    throw new Error(
+      "Formato de imagen no soportado. Usá JPG, PNG, WEBP, AVIF o GIF."
+    );
+  }
+
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    throw new Error("La imagen supera el límite máximo de 20 MB.");
+  }
+
+  const cloudinary = getCloudinaryConfig();
+
+  if (cloudinary) {
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = "fotfolio";
+    const signature = signCloudinaryParams(
+      { folder, timestamp },
+      cloudinary.apiSecret
+    );
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("api_key", cloudinary.apiKey);
+    formData.append("timestamp", String(timestamp));
+    formData.append("folder", folder);
+    formData.append("signature", signature);
+
+    const res = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudinary.cloudName}/image/upload`,
+      { method: "POST", body: formData }
+    );
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error("Cloudinary upload error:", errText);
+      throw new Error("No se pudo subir la imagen a Cloudinary.");
+    }
+
+    const data = (await res.json()) as { secure_url?: string };
+    if (!data.secure_url) {
+      throw new Error("Cloudinary no devolvió la URL de la imagen.");
+    }
+    return data.secure_url;
+  }
+
+  // Fallback local para desarrollo sin Cloudinary
+  await ensureUploadDir();
+
+  const filename = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  const filePath = path.join(UPLOAD_DIR, filename);
+
+  const arrayBuffer = await file.arrayBuffer();
+  await fs.writeFile(filePath, Buffer.from(arrayBuffer));
+
+  return `/api/uploads/${filename}`;
+}
+
+export async function deleteStoredImage(imageUrl: string | null | undefined) {
+  if (!imageUrl) return;
+
+  const cloudinary = getCloudinaryConfig();
+  if (cloudinary && imageUrl.includes("cloudinary.com")) {
+    const publicId = extractCloudinaryPublicId(imageUrl);
+    if (!publicId) return;
+
+    const timestamp = Math.floor(Date.now() / 1000);
+    const signature = signCloudinaryParams(
+      { public_id: publicId, timestamp },
+      cloudinary.apiSecret
+    );
+
+    const body = new URLSearchParams({
+      public_id: publicId,
+      api_key: cloudinary.apiKey,
+      timestamp: String(timestamp),
+      signature,
+    });
+
+    try {
+      await fetch(
+        `https://api.cloudinary.com/v1_1/${cloudinary.cloudName}/image/destroy`,
+        { method: "POST", body }
+      );
+    } catch {
+      // Ignore deletion errors
+    }
+    return;
+  }
+
+  if (!imageUrl.startsWith("/api/uploads/")) return;
+
+  const filename = path.basename(imageUrl);
+  // Prevent path traversal
+  if (!/^[a-zA-Z0-9._-]+$/.test(filename)) return;
+
+  const filePath = path.join(UPLOAD_DIR, filename);
+  try {
+    await fs.unlink(filePath);
+  } catch {
+    // Ignore if file already missing
+  }
+}
+
+export function getUploadFilePath(filename: string): string | null {
+  if (!/^[a-zA-Z0-9._-]+$/.test(filename)) return null;
+  return path.join(UPLOAD_DIR, filename);
+}
