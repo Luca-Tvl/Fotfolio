@@ -357,6 +357,7 @@ export function PortfolioEditor({
     maxH: 20,
   }));
 
+  const effectiveGap = width < 520 ? Math.min(gap, 8) : gap;
   const effectiveRowHeight = Math.max(
     40,
     Math.round(rowHeight * (width / 1200))
@@ -898,7 +899,7 @@ export function PortfolioEditor({
                     cols={12}
                     rowHeight={effectiveRowHeight}
                     width={width}
-                    margin={[gap, gap]}
+                    margin={[effectiveGap, effectiveGap]}
                     containerPadding={[0, 0]}
                     compactType={compactVertical ? "vertical" : null}
                     preventCollision={!compactVertical}

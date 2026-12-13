@@ -24,7 +24,7 @@ export function LogoutButton() {
       onClick={handleLogout}
       disabled={loading}
       title="Cerrar sesión"
-      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition"
+      className="inline-flex items-center gap-1.5 rounded-full px-2 sm:px-3 py-1.5 text-sm text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 transition shrink-0"
     >
       <LogOut className="w-4 h-4" />
       <span className="hidden sm:inline">Salir</span>

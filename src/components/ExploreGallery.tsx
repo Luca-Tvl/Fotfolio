@@ -132,30 +132,30 @@ export function ExploreGallery({
                 </div>
 
                 {/* Author Footer */}
-                <div className="mt-5 flex items-center justify-between border-t border-zinc-800/80 pt-4">
+                <div className="mt-5 flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-4">
                   <Link
                     href={`/u/${item.author.username}`}
-                    className="flex items-center gap-2.5 hover:opacity-90"
+                    className="flex min-w-0 items-center gap-2.5 hover:opacity-90"
                   >
                     {item.author.avatarUrl ? (
                       <img
                         src={item.author.avatarUrl}
                         alt={item.author.displayName}
-                        className="h-7 w-7 rounded-full object-cover border border-zinc-700"
+                        className="h-7 w-7 shrink-0 rounded-full object-cover border border-zinc-700"
                       />
                     ) : (
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-400/15 text-xs font-serif font-semibold text-amber-400">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-xs font-serif font-semibold text-amber-400">
                         {item.author.displayName.charAt(0).toUpperCase()}
                       </div>
                     )}
-                    <div>
-                      <p className="text-xs font-medium text-zinc-200 hover:text-amber-300 transition">
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-zinc-200 hover:text-amber-300 transition">
                         {item.author.displayName}
                       </p>
                       {item.author.location && (
                         <p className="flex items-center gap-1 text-[11px] text-zinc-500">
-                          <MapPin className="h-2.5 w-2.5" />
-                          <span>{item.author.location}</span>
+                          <MapPin className="h-2.5 w-2.5 shrink-0" />
+                          <span className="truncate">{item.author.location}</span>
                         </p>
                       )}
                     </div>
@@ -163,7 +163,7 @@ export function ExploreGallery({
 
                   <Link
                     href={`/u/${item.author.username}`}
-                    className="text-[11px] font-medium text-zinc-400 hover:text-white transition"
+                    className="shrink-0 text-[11px] font-medium text-zinc-400 hover:text-white transition"
                   >
                     @{item.author.username}
                   </Link>

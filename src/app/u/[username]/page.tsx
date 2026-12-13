@@ -57,11 +57,11 @@ export default async function PublicAuthorProfilePage({
       <AuthorContactCard author={author} theme="dark" />
 
       <div className="mt-12">
-        <div className="mb-6 flex items-baseline justify-between">
+        <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-white">
             Portfolios publicados
           </h2>
-          <span className="text-sm text-zinc-400">
+          <span className="shrink-0 whitespace-nowrap text-sm text-zinc-400">
             {author.portfolios.length}{" "}
             {author.portfolios.length === 1 ? "colección" : "colecciones"}
           </span>

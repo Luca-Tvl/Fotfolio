@@ -25,7 +25,7 @@ export async function Navbar() {
           <Link
             href="/#explorar"
             title="Explorar portfolios"
-            className="inline-flex items-center gap-1.5 rounded-full px-1.5 sm:px-2 py-1 text-sm text-zinc-400 hover:text-zinc-100 transition shrink-0"
+            className="hidden min-[360px]:inline-flex items-center gap-1.5 rounded-full px-1.5 sm:px-2 py-1 text-sm text-zinc-400 hover:text-zinc-100 transition shrink-0"
           >
             <Compass className="h-4 w-4" />
             <span className="hidden sm:inline">Explorar</span>
@@ -37,9 +37,9 @@ export async function Navbar() {
             <>
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-1.5 rounded-full bg-zinc-900 border border-zinc-800 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium text-zinc-100 hover:border-zinc-700 hover:bg-zinc-800 transition"
+                className="inline-flex items-center gap-1.5 rounded-full bg-zinc-900 border border-zinc-800 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium text-zinc-100 hover:border-zinc-700 hover:bg-zinc-800 transition whitespace-nowrap"
               >
-                <LayoutGrid className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400" />
+                <LayoutGrid className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-amber-400 shrink-0" />
                 <span className="sm:hidden">Portfolios</span>
                 <span className="hidden sm:inline">Mis Portfolios</span>
               </Link>
@@ -47,7 +47,7 @@ export async function Navbar() {
               <Link
                 href="/dashboard/profile"
                 title="Contacto y Perfil"
-                className="inline-flex items-center gap-1.5 rounded-full px-2 sm:px-3 py-1.5 text-sm text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/80 transition"
+                className="inline-flex items-center gap-1.5 rounded-full px-1.5 sm:px-3 py-1.5 text-sm text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/80 transition shrink-0"
               >
                 <UserCircle2 className="h-4 w-4" />
                 <span className="hidden md:inline">Contacto y Perfil</span>
