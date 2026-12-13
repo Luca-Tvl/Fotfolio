@@ -105,38 +105,38 @@ export function DashboardClient({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-3 py-8 sm:px-6 sm:py-10 lg:px-8">
       {/* Header banner */}
-      <div className="mb-10 flex flex-col gap-6 rounded-3xl border border-zinc-800/90 bg-zinc-900/50 p-5 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+      <div className="mb-10 flex flex-col gap-6 rounded-3xl border border-zinc-800/90 bg-zinc-900/50 p-4 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-col sm:flex-row sm:items-start gap-4">
           {user.avatarUrl ? (
             <img
               src={user.avatarUrl}
               alt={user.displayName}
-              className="h-16 w-16 shrink-0 rounded-2xl object-cover border border-zinc-700"
+              className="h-16 w-16 shrink-0 rounded-full object-cover border border-zinc-700"
             />
           ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-400 border border-amber-400/30 text-2xl font-serif font-semibold">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-amber-400 border border-amber-400/30 text-2xl font-serif font-semibold">
               {user.displayName.charAt(0).toUpperCase()}
             </div>
           )}
 
-          <div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-white">
+          <div className="min-w-0 flex-1">
+            <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-white break-words">
               Hola, {user.displayName}
             </h1>
             <p className="mt-1 text-sm text-zinc-400 max-w-xl">
               Creá múltiples portfolios temáticos, ajustá la posición y tamaño
               de cada foto en la grilla y compartilos públicamente.
             </p>
-            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <Link
                 href={`/u/${user.username}`}
-                className="inline-flex items-center gap-1.5 rounded-full bg-zinc-800/90 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition"
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-zinc-800/90 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition"
               >
-                <Globe className="h-3.5 w-3.5 text-amber-400" />
-                <span>Perfil público: /u/{user.username}</span>
-                <ExternalLink className="h-3 w-3 opacity-70" />
+                <Globe className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span className="truncate">Perfil: /u/{user.username}</span>
+                <ExternalLink className="h-3 w-3 shrink-0 opacity-70" />
               </Link>
 
               <button

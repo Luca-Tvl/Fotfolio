@@ -107,7 +107,7 @@ export default function RegisterPage() {
                   )
                 }
                 placeholder="sofiamendez"
-                className="w-full rounded-r-xl bg-transparent py-2.5 pr-3.5 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none"
+                className="min-w-0 w-full rounded-r-xl bg-transparent py-2.5 pr-3.5 text-sm text-zinc-100 placeholder-zinc-600 focus:outline-none"
               />
             </div>
           </div>

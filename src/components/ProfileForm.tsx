@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Camera,
   Check,
+  Crop,
   ExternalLink,
   Globe,
   Instagram,
@@ -16,6 +17,7 @@ import {
   Phone,
   Save,
 } from "lucide-react";
+import { AvatarCropModal } from "@/components/AvatarCropModal";
 
 interface UserProfile {
   id: string;
@@ -37,6 +39,8 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
     initialUser.avatarUrl
   );
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [cropIsObjectUrl, setCropIsObjectUrl] = useState(false);
 
   const [displayName, setDisplayName] = useState(initialUser.displayName);
   const [username, setUsername] = useState(initialUser.username);
@@ -53,10 +57,25 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
   const [error, setError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
 
-  async function handleAvatarChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function closeCropModal() {
+    if (cropSrc && cropIsObjectUrl) {
+      URL.revokeObjectURL(cropSrc);
+    }
+    setCropSrc(null);
+    setCropIsObjectUrl(false);
+  }
+
+  function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
+    const objectUrl = URL.createObjectURL(file);
+    setCropSrc(objectUrl);
+    setCropIsObjectUrl(true);
+  }
+
+  async function uploadCroppedAvatar(file: File) {
     setUploadingAvatar(true);
     setError(null);
     try {
@@ -72,6 +91,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
         return;
       }
       setAvatarUrl(data.avatarUrl);
+      closeCropModal();
       router.refresh();
     } catch {
       setError("Error al subir la imagen de perfil.");
@@ -154,8 +174,8 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
         )}
 
         {/* Avatar section */}
-        <div className="mt-6 flex items-center gap-5 border-b border-zinc-800/80 pb-6">
-          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950">
+        <div className="mt-6 flex flex-wrap items-center gap-4 sm:gap-5 border-b border-zinc-800/80 pb-6">
+          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-zinc-700 bg-zinc-950">
             {avatarUrl ? (
               <img
                 src={avatarUrl}
@@ -169,25 +189,41 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
             )}
           </div>
 
-          <div>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
-              {uploadingAvatar ? (
-                <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
-              ) : (
-                <Camera className="h-4 w-4 text-amber-400" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
+                {uploadingAvatar ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
+                ) : (
+                  <Camera className="h-4 w-4 text-amber-400" />
+                )}
+                <span>
+                  {uploadingAvatar ? "Subiendo..." : "Subir foto de perfil"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  onChange={handleAvatarSelect}
+                  className="hidden"
+                />
+              </label>
+
+              {avatarUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCropSrc(avatarUrl);
+                    setCropIsObjectUrl(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:text-white transition"
+                >
+                  <Crop className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Ajustar encuadre</span>
+                </button>
               )}
-              <span>
-                {uploadingAvatar ? "Subiendo..." : "Subir foto de perfil"}
-              </span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                onChange={handleAvatarChange}
-                className="hidden"
-              />
-            </label>
+            </div>
             <p className="mt-1.5 text-xs text-zinc-500">
-              JPG, PNG, WEBP o AVIF hasta 20 MB.
+              Podés mover y hacer zoom para elegir qué parte se ve en el círculo.
             </p>
           </div>
         </div>
@@ -222,7 +258,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
                       e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, "")
                     )
                   }
-                  className="w-full rounded-r-xl bg-transparent py-2.5 pr-3.5 text-sm text-zinc-100 focus:outline-none"
+                  className="min-w-0 w-full rounded-r-xl bg-transparent py-2.5 pr-3.5 text-sm text-zinc-100 focus:outline-none"
                 />
               </div>
             </div>
@@ -303,7 +339,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
                       setInstagram(e.target.value.replace(/^@/, ""))
                     }
                     placeholder="tu.instagram"
-                    className="w-full rounded-r-xl bg-transparent py-2.5 pr-3.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
+                    className="min-w-0 w-full rounded-r-xl bg-transparent py-2.5 pr-3.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -349,6 +385,14 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
           </div>
         </form>
       </div>
+
+      {cropSrc && (
+        <AvatarCropModal
+          imageSrc={cropSrc}
+          onClose={closeCropModal}
+          onConfirm={uploadCroppedAvatar}
+        />
+      )}
     </div>
   );
 }

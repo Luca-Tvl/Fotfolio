@@ -538,7 +538,7 @@ export function PortfolioEditor({
                     Enlace público (slug)
                   </label>
                   <div className="flex items-center rounded-xl border border-zinc-800 bg-zinc-950 focus-within:border-amber-400">
-                    <span className="pl-3 pr-1 text-xs text-zinc-500">
+                    <span className="truncate max-w-[110px] pl-3 pr-1 text-xs text-zinc-500">
                       /u/{username}/
                     </span>
                     <input
@@ -548,7 +548,7 @@ export function PortfolioEditor({
                         setSlug(e.target.value);
                         setIsDirty(true);
                       }}
-                      className="w-full rounded-r-xl bg-transparent py-2 pr-3 text-sm text-zinc-100 focus:outline-none"
+                      className="min-w-0 w-full rounded-r-xl bg-transparent py-2 pr-3 text-sm text-zinc-100 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -704,7 +704,7 @@ export function PortfolioEditor({
       </div>
 
       {/* Main Editor Workspace */}
-      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-3 pt-5 sm:px-6 sm:pt-6 lg:px-8">
         {error && (
           <div className="mb-6 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
             <span>{error}</span>
@@ -819,9 +819,9 @@ export function PortfolioEditor({
       </div>
 
       {/* Live Themed Canvas Preview + Interactive Bento Grid (supports wider than max-w-7xl!) */}
-      <div className="mx-auto w-full px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto w-full px-3 sm:px-6 lg:px-8">
         <div
-          className={`mx-auto w-full rounded-3xl border p-4 sm:p-8 transition-colors ${
+          className={`mx-auto w-full rounded-2xl sm:rounded-3xl border p-3 sm:p-8 transition-colors ${
             isLight
               ? "border-stone-200 bg-stone-50 text-stone-900"
               : "border-zinc-800/80 bg-zinc-950 text-zinc-100"

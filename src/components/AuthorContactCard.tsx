@@ -41,18 +41,18 @@ export function AuthorContactCard({
       }`}
     >
       <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+        <div className="flex min-w-0 flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
           {author.avatarUrl ? (
             <img
               src={author.avatarUrl}
               alt={author.displayName}
-              className={`h-20 w-20 shrink-0 rounded-2xl object-cover border ${
+              className={`h-20 w-20 shrink-0 rounded-full object-cover border ${
                 isLight ? "border-stone-200" : "border-zinc-700"
               }`}
             />
           ) : (
             <div
-              className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl text-3xl font-serif font-semibold ${
+              className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-full text-3xl font-serif font-semibold ${
                 isLight
                   ? "bg-amber-100 text-amber-800 border border-amber-200"
                   : "bg-amber-400/15 text-amber-400 border border-amber-400/30"
@@ -62,15 +62,15 @@ export function AuthorContactCard({
             </div>
           )}
 
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="font-serif text-2xl sm:text-3xl font-semibold">
+              <h2 className="font-serif text-2xl sm:text-3xl font-semibold break-words">
                 {author.displayName}
               </h2>
               {showProfileLink ? (
                 <Link
                   href={`/u/${author.username}`}
-                  className={`rounded-full px-3 py-0.5 text-xs font-medium transition ${
+                  className={`max-w-full truncate rounded-full px-3 py-0.5 text-xs font-medium transition ${
                     isLight
                       ? "bg-stone-100 text-stone-700 hover:bg-stone-200"
                       : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
