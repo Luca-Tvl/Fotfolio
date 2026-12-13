@@ -367,20 +367,20 @@ export function PortfolioEditor({
   return (
     <div className="min-h-screen pb-20">
       {/* Top Editor Action Bar */}
-      <div className="sticky top-16 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-3">
+      <div className="sm:sticky sm:top-16 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3 py-3 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Portfolios</span>
+              <span className="hidden sm:inline">Portfolios</span>
             </Link>
 
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-serif text-lg font-semibold text-white">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h1 className="truncate max-w-[180px] sm:max-w-xs font-serif text-base sm:text-lg font-semibold text-white">
                   {title}
                 </h1>
                 {isPublic ? (
@@ -426,21 +426,24 @@ export function PortfolioEditor({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploading}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-400/20 disabled:opacity-60 transition"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 sm:px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-400/20 disabled:opacity-60 transition"
             >
               {uploading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <ImagePlus className="h-4 w-4" />
               )}
-              <span>{uploading ? "Subiendo..." : "Subir Fotos"}</span>
+              <span>
+                {uploading ? "Subiendo..." : "Subir"}
+                <span className="hidden sm:inline"> Fotos</span>
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowGuides((v) => !v)}
               title="Mostrar u ocultar columnas guía"
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-2 text-xs font-medium transition ${
                 showGuides
                   ? "border-zinc-700 bg-zinc-800 text-zinc-100"
                   : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
@@ -453,14 +456,16 @@ export function PortfolioEditor({
             <button
               type="button"
               onClick={() => setShowSettings((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 sm:px-3.5 py-2 text-xs font-medium transition ${
                 showSettings
                   ? "border-amber-400 bg-zinc-800 text-white"
                   : "border-zinc-800 bg-zinc-900 text-zinc-200 hover:bg-zinc-800"
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
-              <span>Ajustes y Diseño</span>
+              <span>
+                Ajustes<span className="hidden sm:inline"> y Diseño</span>
+              </span>
             </button>
 
             {isPublic && (
@@ -501,14 +506,16 @@ export function PortfolioEditor({
               ) : (
                 <Save className="h-4 w-4" />
               )}
-              <span>Guardar cambios</span>
+              <span>
+                Guardar<span className="hidden sm:inline"> cambios</span>
+              </span>
             </button>
           </div>
         </div>
 
         {/* Collapsible Design & Metadata Settings Drawer */}
         {showSettings && (
-          <div className="border-t border-zinc-800 bg-zinc-900/95">
+          <div className="max-h-[75vh] overflow-y-auto border-t border-zinc-800 bg-zinc-900/95">
             <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8">
               <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
                 <div>
@@ -790,7 +797,7 @@ export function PortfolioEditor({
             })}
           </div>
 
-          <div className="flex items-center gap-3 min-w-[220px] flex-1 sm:flex-initial">
+          <div className="flex w-full sm:w-auto sm:min-w-[220px] items-center gap-3 flex-1 sm:flex-initial">
             <input
               type="range"
               min={600}
@@ -923,7 +930,7 @@ export function PortfolioEditor({
                         </div>
 
                         {/* Quick Controls top-right (.no-drag prevents drag start on buttons) */}
-                        <div className="no-drag absolute right-2.5 top-2.5 flex flex-wrap items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition">
+                        <div className="no-drag absolute right-2 top-2 sm:right-2.5 sm:top-2.5 flex flex-wrap items-center justify-end gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
                           <div className="hidden sm:flex items-center gap-0.5 rounded-lg bg-black/75 p-1 backdrop-blur-md border border-white/10">
                             <button
                               type="button"

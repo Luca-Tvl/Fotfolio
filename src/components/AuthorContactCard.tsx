@@ -34,7 +34,7 @@ export function AuthorContactCard({
 
   return (
     <div
-      className={`rounded-3xl border p-6 sm:p-8 ${
+      className={`overflow-hidden rounded-3xl border p-5 sm:p-8 ${
         isLight
           ? "border-stone-200 bg-white text-stone-900 shadow-sm"
           : "border-zinc-800/90 bg-zinc-900/50 text-zinc-100"
@@ -118,14 +118,14 @@ export function AuthorContactCard({
             {author.contactEmail && (
               <a
                 href={`mailto:${author.contactEmail}`}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
+                className={`inline-flex max-w-full items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
                   isLight
                     ? "bg-stone-900 text-white hover:bg-stone-800"
                     : "bg-amber-400 text-zinc-950 hover:bg-amber-300"
                 }`}
               >
-                <Mail className="h-4 w-4" />
-                <span>{author.contactEmail}</span>
+                <Mail className="h-4 w-4 shrink-0" />
+                <span className="truncate">{author.contactEmail}</span>
               </a>
             )}
 

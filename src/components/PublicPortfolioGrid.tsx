@@ -223,31 +223,32 @@ export function PublicPortfolioGrid({
                   (lightboxIndex - 1 + photos.length) % photos.length
                 );
               }}
-              className="absolute left-3 sm:left-6 z-10 rounded-full bg-white/10 p-3 text-white hover:bg-white/20 transition"
+              aria-label="Foto anterior"
+              className="absolute bottom-5 left-5 sm:bottom-auto sm:left-6 sm:top-1/2 sm:-translate-y-1/2 z-10 rounded-full bg-white/15 p-2.5 sm:p-3 text-white hover:bg-white/25 backdrop-blur-sm transition"
             >
-              <ChevronLeft className="h-6 w-6" />
+              <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6" />
             </button>
           )}
 
           {/* Main Image */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[82vh] max-w-[90vw] flex-col items-center"
+            className="flex max-h-[78vh] sm:max-h-[82vh] max-w-[94vw] sm:max-w-[90vw] flex-col items-center"
           >
             <img
               src={activePhoto.imageUrl}
               alt={activePhoto.title || "Fotografía ampliada"}
-              className="max-h-[75vh] max-w-full rounded-lg object-contain shadow-2xl"
+              className="max-h-[65vh] sm:max-h-[75vh] max-w-full rounded-lg object-contain shadow-2xl"
             />
             {(activePhoto.title || activePhoto.caption) && (
-              <div className="mt-4 max-w-2xl text-center">
+              <div className="mt-3 sm:mt-4 max-w-2xl px-2 text-center">
                 {activePhoto.title && (
-                  <h3 className="font-serif text-lg font-medium text-white">
+                  <h3 className="font-serif text-base sm:text-lg font-medium text-white">
                     {activePhoto.title}
                   </h3>
                 )}
                 {activePhoto.caption && (
-                  <p className="mt-1 text-sm text-zinc-400">
+                  <p className="mt-1 text-xs sm:text-sm text-zinc-400">
                     {activePhoto.caption}
                   </p>
                 )}
@@ -263,9 +264,10 @@ export function PublicPortfolioGrid({
                 e.stopPropagation();
                 setLightboxIndex((lightboxIndex + 1) % photos.length);
               }}
-              className="absolute right-3 sm:right-6 z-10 rounded-full bg-white/10 p-3 text-white hover:bg-white/20 transition"
+              aria-label="Foto siguiente"
+              className="absolute bottom-5 right-5 sm:bottom-auto sm:right-6 sm:top-1/2 sm:-translate-y-1/2 z-10 rounded-full bg-white/15 p-2.5 sm:p-3 text-white hover:bg-white/25 backdrop-blur-sm transition"
             >
-              <ChevronRight className="h-6 w-6" />
+              <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6" />
             </button>
           )}
         </div>

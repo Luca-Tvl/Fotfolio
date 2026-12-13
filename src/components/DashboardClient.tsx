@@ -107,16 +107,16 @@ export function DashboardClient({
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       {/* Header banner */}
-      <div className="mb-10 flex flex-col gap-6 rounded-3xl border border-zinc-800/90 bg-zinc-900/50 p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-start gap-4">
+      <div className="mb-10 flex flex-col gap-6 rounded-3xl border border-zinc-800/90 bg-zinc-900/50 p-5 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col sm:flex-row sm:items-start gap-4">
           {user.avatarUrl ? (
             <img
               src={user.avatarUrl}
               alt={user.displayName}
-              className="h-16 w-16 rounded-2xl object-cover border border-zinc-700"
+              className="h-16 w-16 shrink-0 rounded-2xl object-cover border border-zinc-700"
             />
           ) : (
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-400 border border-amber-400/30 text-2xl font-serif font-semibold">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-amber-400/15 text-amber-400 border border-amber-400/30 text-2xl font-serif font-semibold">
               {user.displayName.charAt(0).toUpperCase()}
             </div>
           )}
@@ -162,7 +162,7 @@ export function DashboardClient({
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/dashboard/profile"
-            className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition"
+            className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800 transition"
           >
             <UserCircle2 className="h-4 w-4 text-amber-400" />
             <span>Editar contacto y bio</span>
@@ -170,7 +170,7 @@ export function DashboardClient({
 
           <button
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-300 transition shadow-sm"
+            className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-amber-300 transition shadow-sm"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
             <span>Nuevo Portfolio</span>

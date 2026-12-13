@@ -119,7 +119,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
 
   return (
     <div>
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/dashboard"
           className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white transition"
@@ -137,7 +137,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
         </Link>
       </div>
 
-      <div className="rounded-3xl border border-zinc-800/90 bg-zinc-900/50 p-6 sm:p-8">
+      <div className="rounded-3xl border border-zinc-800/90 bg-zinc-900/50 p-5 sm:p-8">
         <h1 className="font-serif text-2xl sm:text-3xl font-semibold text-white">
           Perfil público e información de contacto
         </h1>
