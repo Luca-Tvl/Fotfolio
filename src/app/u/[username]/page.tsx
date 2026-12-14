@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowUpRight, Images, Pencil } from "lucide-react";
@@ -6,6 +7,73 @@ import { getCurrentUser } from "@/lib/auth";
 import { AuthorContactCard } from "@/components/AuthorContactCard";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ username: string }>;
+}): Promise<Metadata> {
+  const { username } = await params;
+
+  const author = await prisma.user.findUnique({
+    where: { username: username.toLowerCase() },
+    select: {
+      username: true,
+      displayName: true,
+      bio: true,
+      avatarUrl: true,
+      location: true,
+      portfolios: {
+        where: { isPublic: true },
+        orderBy: { updatedAt: "desc" },
+        take: 1,
+        select: {
+          photos: {
+            orderBy: [{ y: "asc" }, { x: "asc" }],
+            take: 1,
+            select: { imageUrl: true, thumbUrl: true },
+          },
+        },
+      },
+    },
+  });
+
+  if (!author) {
+    return {
+      title: "Perfil no encontrado — Fotfolio",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const title = `${author.displayName} (@${author.username}) — Fotfolio`;
+  const description =
+    author.bio ||
+    `Portfolios fotográficos de ${author.displayName}${
+      author.location ? ` · ${author.location}` : ""
+    } en Fotfolio.`;
+
+  const fallbackPhoto = author.portfolios[0]?.photos[0];
+  const previewImage =
+    author.avatarUrl || fallbackPhoto?.thumbUrl || fallbackPhoto?.imageUrl;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "profile",
+      url: `/u/${author.username}`,
+      images: previewImage ? [{ url: previewImage }] : undefined,
+    },
+    twitter: {
+      card: previewImage ? "summary_large_image" : "summary",
+      title,
+      description,
+      images: previewImage ? [previewImage] : undefined,
+    },
+  };
+}
 
 export default async function PublicAuthorProfilePage({
   params,

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Aperture, Compass, LayoutGrid, UserCircle2, ExternalLink } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { LogoutButton } from "@/components/LogoutButton";
+import { NavbarSearch } from "@/components/NavbarSearch";
 
 export async function Navbar() {
   const user = await getCurrentUser();
@@ -30,6 +31,8 @@ export async function Navbar() {
             <Compass className="h-4 w-4" />
             <span className="hidden sm:inline">Explorar</span>
           </Link>
+
+          <NavbarSearch />
         </div>
 
         <nav className="flex items-center gap-1 sm:gap-3 shrink-0">

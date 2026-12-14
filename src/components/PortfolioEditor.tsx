@@ -109,6 +109,11 @@ export function PortfolioEditor({
   const [photoCaptionInput, setPhotoCaptionInput] = useState("");
   const [savingPhotoMeta, setSavingPhotoMeta] = useState(false);
 
+  // Multi-select delete mode
+  const [deleteMode, setDeleteMode] = useState(false);
+  const [selectedPhotoIds, setSelectedPhotoIds] = useState<string[]>([]);
+  const [deletingSelected, setDeletingSelected] = useState(false);
+
   const publicPath = `/u/${username}/${slug}`;
 
   function copyPublicLink() {
@@ -420,17 +425,54 @@ export function PortfolioEditor({
     });
   }
 
-  async function handleDeletePhoto(photoId: string) {
-    const prevPhotos = photos;
-    setPhotos((prev) => prev.filter((p) => p.id !== photoId));
+  function enterDeleteMode(photoId: string) {
+    setDeleteMode(true);
+    setSelectedPhotoIds([photoId]);
+  }
 
-    const res = await fetch(
-      `/api/portfolios/${initialPortfolio.id}/photos/${photoId}`,
-      { method: "DELETE" }
+  function toggleSelectPhoto(photoId: string) {
+    setSelectedPhotoIds((prev) =>
+      prev.includes(photoId)
+        ? prev.filter((id) => id !== photoId)
+        : [...prev, photoId]
     );
-    if (!res.ok) {
-      setPhotos(prevPhotos);
-      setError("No se pudo eliminar la foto.");
+  }
+
+  function exitDeleteMode() {
+    setDeleteMode(false);
+    setSelectedPhotoIds([]);
+  }
+
+  async function handleBulkDelete() {
+    if (selectedPhotoIds.length === 0) return;
+
+    setDeletingSelected(true);
+    setError(null);
+    const idsToDelete = [...selectedPhotoIds];
+
+    try {
+      const res = await fetch(
+        `/api/portfolios/${initialPortfolio.id}/photos/bulk-delete`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ photoIds: idsToDelete }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "No se pudieron eliminar las fotos.");
+        return;
+      }
+
+      const deletedSet = new Set<string>(data.deletedIds || idsToDelete);
+      setPhotos((prev) => prev.filter((p) => !deletedSet.has(p.id)));
+      exitDeleteMode();
+      router.refresh();
+    } catch {
+      setError("Error de conexión al eliminar las fotos.");
+    } finally {
+      setDeletingSelected(false);
     }
   }
 
@@ -1010,6 +1052,66 @@ export function PortfolioEditor({
             </span>
           </div>
         </div>
+
+        {/* Multi-select Delete Mode Bar */}
+        {deleteMode && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm">
+            <div className="flex items-center gap-2.5 text-red-200">
+              <Trash2 className="h-4 w-4 shrink-0 text-red-400" />
+              <span>
+                <strong>Modo eliminar:</strong>{" "}
+                {selectedPhotoIds.length}{" "}
+                {selectedPhotoIds.length === 1
+                  ? "foto seleccionada"
+                  : "fotos seleccionadas"}
+                . Tocá las fotos que quieras sumar o quitar.
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedPhotoIds(
+                    selectedPhotoIds.length === photos.length
+                      ? []
+                      : photos.map((p) => p.id)
+                  )
+                }
+                className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition"
+              >
+                {selectedPhotoIds.length === photos.length
+                  ? "Deseleccionar todas"
+                  : "Seleccionar todas"}
+              </button>
+
+              <button
+                type="button"
+                onClick={exitDeleteMode}
+                disabled={deletingSelected}
+                className="rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="button"
+                onClick={handleBulkDelete}
+                disabled={selectedPhotoIds.length === 0 || deletingSelected}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50 transition"
+              >
+                {deletingSelected ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  Eliminar ({selectedPhotoIds.length})
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Live Themed Canvas Preview + Interactive Bento Grid (supports wider than max-w-7xl!) */}
@@ -1096,124 +1198,157 @@ export function PortfolioEditor({
                     containerPadding={[0, 0]}
                     compactType={compactVertical ? "vertical" : null}
                     preventCollision={!compactVertical}
+                    isDraggable={!deleteMode}
+                    isResizable={!deleteMode}
                     draggableCancel=".no-drag"
                     onDragStop={(nextLayout) => syncLayoutToState(nextLayout)}
                     onResizeStop={(nextLayout) => syncLayoutToState(nextLayout)}
                   >
-                    {photos.map((photo) => (
-                      <div
-                        key={photo.id}
-                        className={`group relative overflow-hidden rounded-xl select-none shadow-sm cursor-grab active:cursor-grabbing ${
-                          isLight ? "bg-stone-200" : "bg-zinc-900"
-                        }`}
-                      >
-                        <img
-                          src={photo.thumbUrl || photo.imageUrl}
-                          alt={photo.title || "Foto del portfolio"}
-                          draggable={false}
-                          className={`h-full w-full pointer-events-none transition duration-200 ${
-                            photo.objectFit === "contain"
-                              ? "object-contain p-2"
-                              : "object-cover"
+                    {photos.map((photo) => {
+                      const isSelected =
+                        deleteMode && selectedPhotoIds.includes(photo.id);
+                      return (
+                        <div
+                          key={photo.id}
+                          onClick={
+                            deleteMode
+                              ? () => toggleSelectPhoto(photo.id)
+                              : undefined
+                          }
+                          className={`group relative overflow-hidden rounded-xl select-none shadow-sm transition ${
+                            deleteMode
+                              ? "cursor-pointer"
+                              : "cursor-grab active:cursor-grabbing"
+                          } ${isLight ? "bg-stone-200" : "bg-zinc-900"} ${
+                            isSelected ? "ring-4 ring-red-500" : ""
                           }`}
-                        />
-
-                        {/* Dimensions badge top-left */}
-                        <div className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[11px] font-mono text-zinc-200 opacity-0 group-hover:opacity-100 transition backdrop-blur-sm">
-                          {photo.w} × {photo.h}
-                        </div>
-
-                        {/* Quick Controls top-right (.no-drag prevents drag start on buttons) */}
-                        <div className="no-drag absolute right-2 top-2 sm:right-2.5 sm:top-2.5 flex flex-wrap items-center justify-end gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
-                          <div className="hidden sm:flex items-center gap-0.5 rounded-lg bg-black/75 p-1 backdrop-blur-md border border-white/10">
-                            <button
-                              type="button"
-                              onClick={() => applyQuickPreset(photo.id, 4, 4)}
-                              title="Cuadrada (4×4)"
-                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
-                            >
-                              1:1
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => applyQuickPreset(photo.id, 6, 4)}
-                              title="Horizontal media (6×4)"
-                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
-                            >
-                              6×4
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => applyQuickPreset(photo.id, 4, 6)}
-                              title="Vertical (4×6)"
-                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
-                            >
-                              4×6
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => applyQuickPreset(photo.id, 8, 6)}
-                              title="Destacada grande (8×6)"
-                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
-                            >
-                              8×6
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => applyQuickPreset(photo.id, 12, 6)}
-                              title="Ancho completo (12×6)"
-                              className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
-                            >
-                              12×6
-                            </button>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => toggleObjectFit(photo)}
-                            title={
+                        >
+                          <img
+                            src={photo.thumbUrl || photo.imageUrl}
+                            alt={photo.title || "Foto del portfolio"}
+                            draggable={false}
+                            className={`h-full w-full pointer-events-none transition duration-200 ${
                               photo.objectFit === "contain"
-                                ? "Cambiar a Llenar bloque (Cover)"
-                                : "Cambiar a Mostrar entera (Contain)"
-                            }
-                            className="rounded-lg bg-black/75 p-1.5 text-zinc-200 hover:bg-black hover:text-amber-300 border border-white/10 backdrop-blur-md"
-                          >
-                            {photo.objectFit === "contain" ? (
-                              <Maximize2 className="h-3.5 w-3.5" />
-                            ) : (
-                              <Minimize2 className="h-3.5 w-3.5" />
-                            )}
-                          </button>
+                                ? "object-contain p-2"
+                                : "object-cover"
+                            } ${isSelected ? "opacity-60" : ""}`}
+                          />
 
-                          <button
-                            type="button"
-                            onClick={() => openPhotoMetaModal(photo)}
-                            title="Editar título y pie de foto"
-                            className="rounded-lg bg-black/75 p-1.5 text-zinc-200 hover:bg-black hover:text-amber-300 border border-white/10 backdrop-blur-md"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
+                          {deleteMode && (
+                            <div
+                              className={`absolute left-2.5 top-2.5 flex h-7 w-7 items-center justify-center rounded-full border-2 shadow-md transition ${
+                                isSelected
+                                  ? "border-red-500 bg-red-600 text-white"
+                                  : "border-white/80 bg-black/60 text-transparent"
+                              }`}
+                            >
+                              <Check className="h-4 w-4 stroke-[3]" />
+                            </div>
+                          )}
 
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePhoto(photo.id)}
-                            title="Eliminar foto"
-                            className="rounded-lg bg-black/75 p-1.5 text-zinc-300 hover:bg-red-600 hover:text-white border border-white/10 backdrop-blur-md"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {/* Dimensions badge top-left */}
+                          {!deleteMode && (
+                            <div className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[11px] font-mono text-zinc-200 opacity-0 group-hover:opacity-100 transition backdrop-blur-sm">
+                              {photo.w} × {photo.h}
+                            </div>
+                          )}
+
+                          {/* Quick Controls top-right (.no-drag prevents drag start on buttons) */}
+                          {!deleteMode && (
+                            <div className="no-drag absolute right-2 top-2 sm:right-2.5 sm:top-2.5 flex flex-wrap items-center justify-end gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
+                              <div className="hidden sm:flex items-center gap-0.5 rounded-lg bg-black/75 p-1 backdrop-blur-md border border-white/10">
+                                <button
+                                  type="button"
+                                  onClick={() => applyQuickPreset(photo.id, 4, 4)}
+                                  title="Cuadrada (4×4)"
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                                >
+                                  1:1
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyQuickPreset(photo.id, 6, 4)}
+                                  title="Horizontal media (6×4)"
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                                >
+                                  6×4
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyQuickPreset(photo.id, 4, 6)}
+                                  title="Vertical (4×6)"
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                                >
+                                  4×6
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => applyQuickPreset(photo.id, 8, 6)}
+                                  title="Destacada grande (8×6)"
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                                >
+                                  8×6
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    applyQuickPreset(photo.id, 12, 6)
+                                  }
+                                  title="Ancho completo (12×6)"
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-medium text-zinc-200 hover:bg-white/20"
+                                >
+                                  12×6
+                                </button>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => toggleObjectFit(photo)}
+                                title={
+                                  photo.objectFit === "contain"
+                                    ? "Cambiar a Llenar bloque (Cover)"
+                                    : "Cambiar a Mostrar entera (Contain)"
+                                }
+                                className="rounded-lg bg-black/75 p-1.5 text-zinc-200 hover:bg-black hover:text-amber-300 border border-white/10 backdrop-blur-md"
+                              >
+                                {photo.objectFit === "contain" ? (
+                                  <Maximize2 className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Minimize2 className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => openPhotoMetaModal(photo)}
+                                title="Editar título y pie de foto"
+                                className="rounded-lg bg-black/75 p-1.5 text-zinc-200 hover:bg-black hover:text-amber-300 border border-white/10 backdrop-blur-md"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => enterDeleteMode(photo.id)}
+                                title="Seleccionar para eliminar"
+                                className="rounded-lg bg-black/75 p-1.5 text-zinc-300 hover:bg-red-600 hover:text-white border border-white/10 backdrop-blur-md"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Title overlay bottom */}
+                          {photo.title && (
+                            <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-3 pt-8">
+                              <p className="truncate text-xs font-medium text-white">
+                                {photo.title}
+                              </p>
+                            </div>
+                          )}
                         </div>
-
-                        {/* Title overlay bottom */}
-                        {photo.title && (
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-3 pt-8">
-                            <p className="truncate text-xs font-medium text-white">
-                              {photo.title}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </ReactGridLayout>
                 </div>
               )

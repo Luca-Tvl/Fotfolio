@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Lock, Pencil } from "lucide-react";
@@ -7,6 +8,80 @@ import { PublicPortfolioGrid } from "@/components/PublicPortfolioGrid";
 import { AuthorContactCard } from "@/components/AuthorContactCard";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ username: string; slug: string }>;
+}): Promise<Metadata> {
+  const { username, slug } = await params;
+
+  const author = await prisma.user.findUnique({
+    where: { username: username.toLowerCase() },
+    select: { id: true, username: true, displayName: true, avatarUrl: true },
+  });
+
+  if (!author) {
+    return {
+      title: "Portfolio no encontrado — Fotfolio",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const portfolio = await prisma.portfolio.findUnique({
+    where: {
+      userId_slug: {
+        userId: author.id,
+        slug: slug.toLowerCase(),
+      },
+    },
+    select: {
+      title: true,
+      slug: true,
+      description: true,
+      isPublic: true,
+      photos: {
+        orderBy: [{ y: "asc" }, { x: "asc" }, { createdAt: "asc" }],
+        take: 1,
+        select: { imageUrl: true, thumbUrl: true },
+      },
+    },
+  });
+
+  if (!portfolio || !portfolio.isPublic) {
+    return {
+      title: "Portfolio — Fotfolio",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const title = `${portfolio.title} · ${author.displayName} — Fotfolio`;
+  const description =
+    portfolio.description ||
+    `Portfolio fotográfico "${portfolio.title}" de ${author.displayName} en Fotfolio.`;
+  const coverImage =
+    portfolio.photos[0]?.thumbUrl ||
+    portfolio.photos[0]?.imageUrl ||
+    author.avatarUrl;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "article",
+      url: `/u/${author.username}/${portfolio.slug}`,
+      images: coverImage ? [{ url: coverImage }] : undefined,
+    },
+    twitter: {
+      card: coverImage ? "summary_large_image" : "summary",
+      title,
+      description,
+      images: coverImage ? [coverImage] : undefined,
+    },
+  };
+}
 
 export default async function PublicPortfolioPage({
   params,

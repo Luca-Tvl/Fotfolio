@@ -13,10 +13,24 @@ const playfair = Playfair_Display({
   variable: "--font-serif",
 });
 
+const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+  : process.env.VERCEL_URL
+  ? `https://${process.env.VERCEL_URL}`
+  : "http://localhost:3000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Fotfolio — Portfolios fotográficos con grilla personalizable",
   description:
     "Creá múltiples portfolios fotográficos, personalizá el tamaño y ubicación de cada imagen en una grilla Bento y compartí tu trabajo con el mundo.",
+  openGraph: {
+    siteName: "Fotfolio",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
 };
 
 export default function RootLayout({
