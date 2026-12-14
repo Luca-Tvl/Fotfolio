@@ -2,7 +2,7 @@ const MAX_ORIGINAL_BYTES = 9.5 * 1024 * 1024; // 9.5 MB (margen seguro bajo los 
 const MAX_DIMENSION_PX = 3840; // 4K lado largo
 
 export function isAutoCompressionEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_AUTO_COMPRESS_IMAGES !== "false";
+  return process.env.NEXT_PUBLIC_AUTO_COMPRESS_IMAGES === "true";
 }
 
 function loadImageDimensions(

@@ -1,10 +1,16 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
+import {
+  DeleteObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const UPLOAD_DIR = path.join(process.cwd(), "storage", "uploads");
 
-const ALLOWED_MIME_TO_EXT: Record<string, string> = {
+export const ALLOWED_MIME_TO_EXT: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
   "image/png": "png",
@@ -13,7 +19,51 @@ const ALLOWED_MIME_TO_EXT: Record<string, string> = {
   "image/avif": "avif",
 };
 
-const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+
+export function getR2Config() {
+  const accountId = process.env.R2_ACCOUNT_ID?.trim();
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY?.trim();
+  const bucketName = process.env.R2_BUCKET_NAME?.trim();
+  const publicUrl = process.env.R2_PUBLIC_URL?.trim().replace(/\/+$/, "");
+
+  if (accountId && accessKeyId && secretAccessKey && bucketName && publicUrl) {
+    return { accountId, accessKeyId, secretAccessKey, bucketName, publicUrl };
+  }
+  return null;
+}
+
+function createR2Client(config: NonNullable<ReturnType<typeof getR2Config>>) {
+  return new S3Client({
+    region: "auto",
+    endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: config.accessKeyId,
+      secretAccessKey: config.secretAccessKey,
+    },
+  });
+}
+
+export async function createR2PresignedUpload(contentType: string) {
+  const r2 = getR2Config();
+  if (!r2) return null;
+
+  const ext = ALLOWED_MIME_TO_EXT[contentType] || "jpg";
+  const key = `fotfolio/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  const client = createR2Client(r2);
+
+  const command = new PutObjectCommand({
+    Bucket: r2.bucketName,
+    Key: key,
+    ContentType: contentType || "image/jpeg",
+  });
+
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn: 600 });
+  const publicUrl = `${r2.publicUrl}/${key}`;
+
+  return { uploadUrl, publicUrl };
+}
 
 export function getCloudinaryConfig() {
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
@@ -68,7 +118,25 @@ export async function saveUploadedImage(file: File): Promise<string> {
   }
 
   if (file.size > MAX_FILE_SIZE_BYTES) {
-    throw new Error("La imagen supera el límite máximo de 20 MB.");
+    throw new Error("La imagen supera el límite máximo de 50 MB.");
+  }
+
+  const r2 = getR2Config();
+  if (r2) {
+    const key = `fotfolio/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+    const client = createR2Client(r2);
+    const arrayBuffer = await file.arrayBuffer();
+
+    await client.send(
+      new PutObjectCommand({
+        Bucket: r2.bucketName,
+        Key: key,
+        Body: Buffer.from(arrayBuffer),
+        ContentType: file.type,
+      })
+    );
+
+    return `${r2.publicUrl}/${key}`;
   }
 
   const cloudinary = getCloudinaryConfig();
@@ -106,7 +174,7 @@ export async function saveUploadedImage(file: File): Promise<string> {
     return data.secure_url;
   }
 
-  // Fallback local para desarrollo sin Cloudinary
+  // Fallback local para desarrollo sin R2 ni Cloudinary
   await ensureUploadDir();
 
   const filename = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
@@ -120,6 +188,25 @@ export async function saveUploadedImage(file: File): Promise<string> {
 
 export async function deleteStoredImage(imageUrl: string | null | undefined) {
   if (!imageUrl) return;
+
+  const r2 = getR2Config();
+  if (r2 && imageUrl.startsWith(`${r2.publicUrl}/`)) {
+    const key = imageUrl.slice(r2.publicUrl.length + 1);
+    if (key) {
+      try {
+        const client = createR2Client(r2);
+        await client.send(
+          new DeleteObjectCommand({
+            Bucket: r2.bucketName,
+            Key: key,
+          })
+        );
+      } catch {
+        // Ignore deletion errors
+      }
+    }
+    return;
+  }
 
   const cloudinary = getCloudinaryConfig();
   if (cloudinary && imageUrl.includes("cloudinary.com")) {

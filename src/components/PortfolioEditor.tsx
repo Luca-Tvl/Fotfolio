@@ -133,7 +133,79 @@ export function PortfolioEditor({
         files.map((file) => prepareImageForUpload(file))
       );
 
-      // Check if direct Cloudinary upload is available (bypasses Vercel's 4.5MB limit)
+      // 1. Prefer direct Cloudflare R2 presigned upload (no 10MB limit, 100% original quality)
+      const r2SignRes = await fetch("/api/r2/presign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          files: prepared.map((p) => ({
+            contentType: p.file.type || "image/jpeg",
+          })),
+        }),
+      });
+      const r2SignData = await r2SignRes.json().catch(() => ({ direct: false }));
+
+      if (r2SignRes.ok && r2SignData.direct && Array.isArray(r2SignData.uploads)) {
+        const uploadedItems: Array<{
+          imageUrl: string;
+          naturalWidth: number;
+          naturalHeight: number;
+        }> = [];
+
+        for (let i = 0; i < prepared.length; i++) {
+          const { file, naturalWidth, naturalHeight } = prepared[i];
+          const target = r2SignData.uploads[i];
+
+          const putRes = await fetch(target.uploadUrl, {
+            method: "PUT",
+            headers: {
+              "Content-Type": target.contentType || file.type || "image/jpeg",
+            },
+            body: file,
+          });
+
+          if (!putRes.ok) {
+            setError(
+              `Error al subir "${file.name}" a Cloudflare R2 (${putRes.status}). Revisá los permisos CORS del bucket.`
+            );
+            return;
+          }
+
+          uploadedItems.push({
+            imageUrl: target.publicUrl,
+            naturalWidth,
+            naturalHeight,
+          });
+        }
+
+        const saveRes = await fetch(
+          `/api/portfolios/${initialPortfolio.id}/photos`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ photos: uploadedItems }),
+          }
+        );
+
+        const saveText = await saveRes.text();
+        let saveData: { photos?: EditorPhoto[]; error?: string } = {};
+        try {
+          saveData = JSON.parse(saveText);
+        } catch {
+          saveData = { error: "Respuesta inválida del servidor al guardar." };
+        }
+
+        if (!saveRes.ok || !saveData.photos) {
+          setError(saveData.error || "Error al guardar las fotos en el portfolio.");
+          return;
+        }
+
+        setPhotos((prev) => [...prev, ...saveData.photos!]);
+        router.refresh();
+        return;
+      }
+
+      // 2. Check if direct Cloudinary upload is available (bypasses Vercel's 4.5MB limit)
       const signRes = await fetch("/api/cloudinary/sign", { method: "POST" });
       const signData = await signRes.json().catch(() => ({ direct: false }));
 
