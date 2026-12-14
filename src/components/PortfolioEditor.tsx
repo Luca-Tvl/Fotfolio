@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { useContainerWidth } from "@/hooks/useContainerWidth";
+import { prepareImageForUpload } from "@/lib/imageCompression";
 
 export interface EditorPhoto {
   id: string;
@@ -53,26 +54,6 @@ export interface EditorPortfolio {
   rowHeight: number;
   compactVertical: boolean;
   photos: EditorPhoto[];
-}
-
-async function measureImageFile(
-  file: File
-): Promise<{ naturalWidth: number; naturalHeight: number }> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new window.Image();
-    img.onload = () => {
-      const naturalWidth = img.naturalWidth || 1200;
-      const naturalHeight = img.naturalHeight || 800;
-      URL.revokeObjectURL(url);
-      resolve({ naturalWidth, naturalHeight });
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve({ naturalWidth: 1200, naturalHeight: 800 });
-    };
-    img.src = url;
-  });
 }
 
 export function PortfolioEditor({
@@ -148,14 +129,8 @@ export function PortfolioEditor({
         await persistAll(true);
       }
 
-      const meta = await Promise.all(
-        files.map(async (file) => {
-          const dims = await measureImageFile(file);
-          return {
-            naturalWidth: dims.naturalWidth,
-            naturalHeight: dims.naturalHeight,
-          };
-        })
+      const prepared = await Promise.all(
+        files.map((file) => prepareImageForUpload(file))
       );
 
       // Check if direct Cloudinary upload is available (bypasses Vercel's 4.5MB limit)
@@ -169,8 +144,8 @@ export function PortfolioEditor({
           naturalHeight: number;
         }> = [];
 
-        for (let i = 0; i < files.length; i++) {
-          const file = files[i];
+        for (let i = 0; i < prepared.length; i++) {
+          const { file, naturalWidth, naturalHeight } = prepared[i];
           const cloudForm = new FormData();
           cloudForm.append("file", file);
           cloudForm.append("api_key", signData.apiKey);
@@ -194,8 +169,8 @@ export function PortfolioEditor({
 
           uploadedItems.push({
             imageUrl: cloudJson.secure_url,
-            naturalWidth: meta[i].naturalWidth,
-            naturalHeight: meta[i].naturalHeight,
+            naturalWidth,
+            naturalHeight,
           });
         }
 
@@ -227,10 +202,14 @@ export function PortfolioEditor({
       }
 
       // Fallback: local server upload (1-by-1 to avoid payload size spikes)
-      for (let i = 0; i < files.length; i++) {
+      for (let i = 0; i < prepared.length; i++) {
+        const { file, naturalWidth, naturalHeight } = prepared[i];
         const formData = new FormData();
-        formData.append("files", files[i]);
-        formData.append("meta", JSON.stringify([meta[i]]));
+        formData.append("files", file);
+        formData.append(
+          "meta",
+          JSON.stringify([{ naturalWidth, naturalHeight }])
+        );
 
         const res = await fetch(
           `/api/portfolios/${initialPortfolio.id}/photos`,
