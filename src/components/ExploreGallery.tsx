@@ -10,7 +10,12 @@ export interface ExplorePortfolioItem {
   slug: string;
   description: string | null;
   photoCount: number;
-  previewPhotos: Array<{ id: string; imageUrl: string; title: string | null }>;
+  previewPhotos: Array<{
+    id: string;
+    imageUrl: string;
+    thumbUrl?: string | null;
+    title: string | null;
+  }>;
   author: {
     username: string;
     displayName: string;
@@ -90,7 +95,10 @@ export function ExploreGallery({
                   </div>
                 ) : item.previewPhotos.length === 1 ? (
                   <img
-                    src={item.previewPhotos[0].imageUrl}
+                    src={
+                      item.previewPhotos[0].thumbUrl ||
+                      item.previewPhotos[0].imageUrl
+                    }
                     alt={item.title}
                     className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                   />
@@ -99,7 +107,7 @@ export function ExploreGallery({
                     {item.previewPhotos.slice(0, 4).map((photo) => (
                       <img
                         key={photo.id}
-                        src={photo.imageUrl}
+                        src={photo.thumbUrl || photo.imageUrl}
                         alt={photo.title || item.title}
                         className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
                       />

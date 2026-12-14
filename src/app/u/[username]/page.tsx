@@ -25,7 +25,7 @@ export default async function PublicAuthorProfilePage({
           photos: {
             orderBy: [{ y: "asc" }, { x: "asc" }],
             take: 4,
-            select: { id: true, imageUrl: true, title: true },
+            select: { id: true, imageUrl: true, thumbUrl: true, title: true },
           },
         },
       },
@@ -87,7 +87,7 @@ export default async function PublicAuthorProfilePage({
                     </div>
                   ) : portfolio.photos.length === 1 ? (
                     <img
-                      src={portfolio.photos[0].imageUrl}
+                      src={portfolio.photos[0].thumbUrl || portfolio.photos[0].imageUrl}
                       alt={portfolio.title}
                       className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                     />
@@ -96,7 +96,7 @@ export default async function PublicAuthorProfilePage({
                       {portfolio.photos.slice(0, 4).map((photo) => (
                         <img
                           key={photo.id}
-                          src={photo.imageUrl}
+                          src={photo.thumbUrl || photo.imageUrl}
                           alt={photo.title || portfolio.title}
                           className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
                         />

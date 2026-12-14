@@ -26,7 +26,12 @@ interface PortfolioSummary {
   isPublic: boolean;
   theme: string;
   _count: { photos: number };
-  photos: Array<{ id: string; imageUrl: string; title: string | null }>;
+  photos: Array<{
+    id: string;
+    imageUrl: string;
+    thumbUrl?: string | null;
+    title: string | null;
+  }>;
 }
 
 interface DashboardUser {
@@ -227,7 +232,7 @@ export function DashboardClient({
                     </div>
                   ) : portfolio.photos.length === 1 ? (
                     <img
-                      src={portfolio.photos[0].imageUrl}
+                      src={portfolio.photos[0].thumbUrl || portfolio.photos[0].imageUrl}
                       alt={portfolio.title}
                       className="h-full w-full object-cover group-hover:scale-[1.03] transition duration-500"
                     />
@@ -236,7 +241,7 @@ export function DashboardClient({
                       {portfolio.photos.slice(0, 4).map((photo) => (
                         <img
                           key={photo.id}
-                          src={photo.imageUrl}
+                          src={photo.thumbUrl || photo.imageUrl}
                           alt={photo.title || portfolio.title}
                           className="h-full w-full object-cover"
                         />

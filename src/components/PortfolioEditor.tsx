@@ -31,6 +31,7 @@ import { prepareImageForUpload } from "@/lib/imageCompression";
 export interface EditorPhoto {
   id: string;
   imageUrl: string;
+  thumbUrl?: string | null;
   title: string | null;
   caption: string | null;
   objectFit: string;
@@ -136,27 +137,39 @@ export function PortfolioEditor({
       );
 
       // 1. Prefer direct Cloudflare R2 presigned upload (no 10MB limit, 100% original quality)
+      const r2Requests: Array<{ contentType: string }> = [];
+      const r2Map: Array<{ origIdx: number; thumbIdx: number | null }> = [];
+
+      for (const item of prepared) {
+        const origIdx = r2Requests.length;
+        r2Requests.push({ contentType: item.file.type || "image/jpeg" });
+        let thumbIdx: number | null = null;
+        if (item.thumbFile) {
+          thumbIdx = r2Requests.length;
+          r2Requests.push({ contentType: item.thumbFile.type || "image/jpeg" });
+        }
+        r2Map.push({ origIdx, thumbIdx });
+      }
+
       const r2SignRes = await fetch("/api/r2/presign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          files: prepared.map((p) => ({
-            contentType: p.file.type || "image/jpeg",
-          })),
-        }),
+        body: JSON.stringify({ files: r2Requests }),
       });
       const r2SignData = await r2SignRes.json().catch(() => ({ direct: false }));
 
       if (r2SignRes.ok && r2SignData.direct && Array.isArray(r2SignData.uploads)) {
         const uploadedItems: Array<{
           imageUrl: string;
+          thumbUrl: string | null;
           naturalWidth: number;
           naturalHeight: number;
         }> = [];
 
         for (let i = 0; i < prepared.length; i++) {
-          const { file, naturalWidth, naturalHeight } = prepared[i];
-          const target = r2SignData.uploads[i];
+          const { file, thumbFile, naturalWidth, naturalHeight } = prepared[i];
+          const { origIdx, thumbIdx } = r2Map[i];
+          const target = r2SignData.uploads[origIdx];
 
           const putRes = await fetch(target.uploadUrl, {
             method: "PUT",
@@ -173,8 +186,25 @@ export function PortfolioEditor({
             return;
           }
 
+          let thumbUrl: string | null = null;
+          if (thumbFile && thumbIdx !== null) {
+            const thumbTarget = r2SignData.uploads[thumbIdx];
+            const thumbPutRes = await fetch(thumbTarget.uploadUrl, {
+              method: "PUT",
+              headers: {
+                "Content-Type":
+                  thumbTarget.contentType || thumbFile.type || "image/jpeg",
+              },
+              body: thumbFile,
+            });
+            if (thumbPutRes.ok) {
+              thumbUrl = thumbTarget.publicUrl;
+            }
+          }
+
           uploadedItems.push({
             imageUrl: target.publicUrl,
+            thumbUrl,
             naturalWidth,
             naturalHeight,
           });
@@ -277,9 +307,12 @@ export function PortfolioEditor({
 
       // Fallback: local server upload (1-by-1 to avoid payload size spikes)
       for (let i = 0; i < prepared.length; i++) {
-        const { file, naturalWidth, naturalHeight } = prepared[i];
+        const { file, thumbFile, naturalWidth, naturalHeight } = prepared[i];
         const formData = new FormData();
         formData.append("files", file);
+        if (thumbFile) {
+          formData.append("thumb_0", thumbFile);
+        }
         formData.append(
           "meta",
           JSON.stringify([{ naturalWidth, naturalHeight }])
@@ -1055,7 +1088,7 @@ export function PortfolioEditor({
                         }`}
                       >
                         <img
-                          src={photo.imageUrl}
+                          src={photo.thumbUrl || photo.imageUrl}
                           alt={photo.title || "Foto del portfolio"}
                           draggable={false}
                           className={`h-full w-full pointer-events-none transition duration-200 ${

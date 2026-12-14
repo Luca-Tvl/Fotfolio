@@ -8,6 +8,7 @@ import { useContainerWidth } from "@/hooks/useContainerWidth";
 export interface PublicPhoto {
   id: string;
   imageUrl: string;
+  thumbUrl?: string | null;
   title: string | null;
   caption: string | null;
   objectFit: string;
@@ -119,7 +120,7 @@ export function PublicPortfolioGrid({
               }`}
             >
               <img
-                src={photo.imageUrl}
+                src={photo.thumbUrl || photo.imageUrl}
                 alt={photo.title || "Fotografía"}
                 className={`h-full w-full ${
                   photo.objectFit === "contain"
@@ -158,7 +159,7 @@ export function PublicPortfolioGrid({
               }`}
             >
               <img
-                src={photo.imageUrl}
+                src={photo.thumbUrl || photo.imageUrl}
                 alt={photo.title || "Fotografía"}
                 className={`h-full w-full transition duration-500 group-hover:scale-[1.02] ${
                   photo.objectFit === "contain"

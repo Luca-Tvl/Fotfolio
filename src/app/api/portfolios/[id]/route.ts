@@ -150,7 +150,7 @@ export async function DELETE(
   const { id } = await params;
   const existing = await prisma.portfolio.findFirst({
     where: { id, userId: user.id },
-    include: { photos: { select: { imageUrl: true } } },
+    include: { photos: { select: { imageUrl: true, thumbUrl: true } } },
   });
 
   if (!existing) {
@@ -163,7 +163,10 @@ export async function DELETE(
   await prisma.portfolio.delete({ where: { id: existing.id } });
 
   await Promise.all(
-    existing.photos.map((photo) => deleteStoredImage(photo.imageUrl))
+    existing.photos.flatMap((photo) => [
+      deleteStoredImage(photo.imageUrl),
+      deleteStoredImage(photo.thumbUrl),
+    ])
   );
 
   return NextResponse.json({ ok: true });

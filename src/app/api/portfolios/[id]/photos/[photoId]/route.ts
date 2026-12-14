@@ -86,7 +86,10 @@ export async function DELETE(
   }
 
   await prisma.photoItem.delete({ where: { id: photo.id } });
-  await deleteStoredImage(photo.imageUrl);
+  await Promise.all([
+    deleteStoredImage(photo.imageUrl),
+    deleteStoredImage(photo.thumbUrl),
+  ]);
 
   return NextResponse.json({ ok: true });
 }

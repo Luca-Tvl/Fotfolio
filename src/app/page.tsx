@@ -21,7 +21,7 @@ export default async function HomePage() {
         photos: {
           orderBy: [{ y: "asc" }, { x: "asc" }],
           take: 4,
-          select: { id: true, imageUrl: true, title: true },
+          select: { id: true, imageUrl: true, thumbUrl: true, title: true },
         },
         user: {
           select: {

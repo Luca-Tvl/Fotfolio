@@ -6,6 +6,7 @@ import { suggestGridDimensions } from "@/lib/utils";
 
 interface IncomingMeta {
   imageUrl?: string;
+  thumbUrl?: string | null;
   naturalWidth?: number;
   naturalHeight?: number;
   title?: string;
@@ -68,6 +69,11 @@ export async function POST(
         if (!imageUrl.startsWith("https://") && !imageUrl.startsWith("/api/uploads/")) {
           continue;
         }
+        const rawThumb = item.thumbUrl ? String(item.thumbUrl).trim() : "";
+        const thumbUrl =
+          rawThumb.startsWith("https://") || rawThumb.startsWith("/api/uploads/")
+            ? rawThumb
+            : null;
         const naturalWidth = Math.max(1, Number(item.naturalWidth) || 1200);
         const naturalHeight = Math.max(1, Number(item.naturalHeight) || 800);
         const { w, h } = suggestGridDimensions(naturalWidth, naturalHeight);
@@ -82,6 +88,7 @@ export async function POST(
           data: {
             portfolioId: portfolio.id,
             imageUrl,
+            thumbUrl,
             title: item.title ? String(item.title).trim() || null : null,
             naturalWidth,
             naturalHeight,
@@ -121,11 +128,14 @@ export async function POST(
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        const thumbEntry = formData.get(`thumb_${i}`);
         const meta = metaList[i] || {};
         const naturalWidth = Math.max(1, Number(meta.naturalWidth) || 1200);
         const naturalHeight = Math.max(1, Number(meta.naturalHeight) || 800);
 
         const imageUrl = await saveUploadedImage(file);
+        const thumbUrl =
+          thumbEntry instanceof File ? await saveUploadedImage(thumbEntry) : null;
         const { w, h } = suggestGridDimensions(naturalWidth, naturalHeight);
 
         if (cursorX + w > 12) {
@@ -138,6 +148,7 @@ export async function POST(
           data: {
             portfolioId: portfolio.id,
             imageUrl,
+            thumbUrl,
             title: meta.title ? String(meta.title).trim() || null : null,
             naturalWidth,
             naturalHeight,

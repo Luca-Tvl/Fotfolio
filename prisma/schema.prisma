@@ -50,6 +50,7 @@ model PhotoItem {
   portfolioId   String
   portfolio     Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
   imageUrl      String
+  thumbUrl      String?
   title         String?
   caption       String?
   objectFit     String    @default("cover")
