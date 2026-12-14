@@ -20,6 +20,7 @@ export const ALLOWED_MIME_TO_EXT: Record<string, string> = {
 };
 
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+const CLOUDINARY_MAX_BYTES = 9.5 * 1024 * 1024; // 9.5 MB (margen seguro bajo 10 MB)
 
 export function getR2Config() {
   const accountId = process.env.R2_ACCOUNT_ID?.trim();
@@ -122,26 +123,10 @@ export async function saveUploadedImage(file: File): Promise<string> {
   }
 
   const r2 = getR2Config();
-  if (r2) {
-    const key = `fotfolio/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
-    const client = createR2Client(r2);
-    const arrayBuffer = await file.arrayBuffer();
-
-    await client.send(
-      new PutObjectCommand({
-        Bucket: r2.bucketName,
-        Key: key,
-        Body: Buffer.from(arrayBuffer),
-        ContentType: file.type,
-      })
-    );
-
-    return `${r2.publicUrl}/${key}`;
-  }
-
   const cloudinary = getCloudinaryConfig();
 
-  if (cloudinary) {
+  // Preferir Cloudinary para archivos <= 9.5 MB (ej. avatares) y R2 para > 9.5 MB
+  if (cloudinary && (file.size <= CLOUDINARY_MAX_BYTES || !r2)) {
     const timestamp = Math.floor(Date.now() / 1000);
     const folder = "fotfolio";
     const signature = signCloudinaryParams(
@@ -172,6 +157,23 @@ export async function saveUploadedImage(file: File): Promise<string> {
       throw new Error("Cloudinary no devolvió la URL de la imagen.");
     }
     return data.secure_url;
+  }
+
+  if (r2) {
+    const key = `fotfolio/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+    const client = createR2Client(r2);
+    const arrayBuffer = await file.arrayBuffer();
+
+    await client.send(
+      new PutObjectCommand({
+        Bucket: r2.bucketName,
+        Key: key,
+        Body: Buffer.from(arrayBuffer),
+        ContentType: file.type,
+      })
+    );
+
+    return `${r2.publicUrl}/${key}`;
   }
 
   // Fallback local para desarrollo sin R2 ni Cloudinary

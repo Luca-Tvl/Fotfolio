@@ -136,29 +136,109 @@ export function PortfolioEditor({
         files.map((file) => prepareImageForUpload(file, autoCompress))
       );
 
-      // 1. Prefer direct Cloudflare R2 presigned upload (no 10MB limit, 100% original quality)
-      const r2Requests: Array<{ contentType: string }> = [];
-      const r2Map: Array<{ origIdx: number; thumbIdx: number | null }> = [];
+      const CLOUDINARY_THRESHOLD_BYTES = 9.5 * 1024 * 1024;
 
-      for (const item of prepared) {
-        const origIdx = r2Requests.length;
-        r2Requests.push({ contentType: item.file.type || "image/jpeg" });
-        let thumbIdx: number | null = null;
-        if (item.thumbFile) {
-          thumbIdx = r2Requests.length;
-          r2Requests.push({ contentType: item.thumbFile.type || "image/jpeg" });
+      const signRes = await fetch("/api/cloudinary/sign", { method: "POST" });
+      const signData = await signRes.json().catch(() => ({ direct: false }));
+      const hasCloudinary = Boolean(signRes.ok && signData.direct);
+
+      // Decide per-file destination: <= 9.5MB -> Cloudinary (if configured), > 9.5MB -> R2
+      const r2Requests: Array<{ contentType: string }> = [];
+      const routing = prepared.map((item) => {
+        const origUseCloudinary =
+          hasCloudinary && item.file.size <= CLOUDINARY_THRESHOLD_BYTES;
+        const thumbUseCloudinary = hasCloudinary;
+
+        let r2OrigIdx: number | null = null;
+        if (!origUseCloudinary) {
+          r2OrigIdx = r2Requests.length;
+          r2Requests.push({ contentType: item.file.type || "image/jpeg" });
         }
-        r2Map.push({ origIdx, thumbIdx });
+
+        let r2ThumbIdx: number | null = null;
+        if (item.thumbFile && !thumbUseCloudinary) {
+          r2ThumbIdx = r2Requests.length;
+          r2Requests.push({
+            contentType: item.thumbFile.type || "image/jpeg",
+          });
+        }
+
+        return {
+          origUseCloudinary,
+          thumbUseCloudinary,
+          r2OrigIdx,
+          r2ThumbIdx,
+        };
+      });
+
+      let r2Uploads: Array<{
+        uploadUrl: string;
+        publicUrl: string;
+        contentType: string;
+      }> | null = null;
+
+      if (r2Requests.length > 0) {
+        const r2SignRes = await fetch("/api/r2/presign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ files: r2Requests }),
+        });
+        const r2SignData = await r2SignRes
+          .json()
+          .catch(() => ({ direct: false }));
+        if (
+          r2SignRes.ok &&
+          r2SignData.direct &&
+          Array.isArray(r2SignData.uploads)
+        ) {
+          r2Uploads = r2SignData.uploads;
+        }
       }
 
-      const r2SignRes = await fetch("/api/r2/presign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ files: r2Requests }),
-      });
-      const r2SignData = await r2SignRes.json().catch(() => ({ direct: false }));
+      const uploadOneToCloudinary = async (targetFile: File) => {
+        const cloudForm = new FormData();
+        cloudForm.append("file", targetFile);
+        cloudForm.append("api_key", signData.apiKey);
+        cloudForm.append("timestamp", String(signData.timestamp));
+        cloudForm.append("folder", signData.folder);
+        cloudForm.append("signature", signData.signature);
 
-      if (r2SignRes.ok && r2SignData.direct && Array.isArray(r2SignData.uploads)) {
+        const cloudRes = await fetch(
+          `https://api.cloudinary.com/v1_1/${signData.cloudName}/image/upload`,
+          { method: "POST", body: cloudForm }
+        );
+        const cloudJson = await cloudRes.json().catch(() => ({}));
+        if (!cloudRes.ok || !cloudJson.secure_url) {
+          throw new Error(
+            cloudJson?.error?.message ||
+              `Error al subir "${targetFile.name}" a Cloudinary.`
+          );
+        }
+        return String(cloudJson.secure_url);
+      };
+
+      const uploadOneToR2 = async (
+        targetFile: File,
+        target: { uploadUrl: string; publicUrl: string; contentType: string }
+      ) => {
+        const putRes = await fetch(target.uploadUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type":
+              target.contentType || targetFile.type || "image/jpeg",
+          },
+          body: targetFile,
+        });
+        if (!putRes.ok) {
+          throw new Error(
+            `Error al subir "${targetFile.name}" a Cloudflare R2 (${putRes.status}). Revisá los permisos CORS del bucket.`
+          );
+        }
+        return target.publicUrl;
+      };
+
+      // If at least one cloud provider is available, upload directly from browser
+      if (hasCloudinary || r2Uploads) {
         const uploadedItems: Array<{
           imageUrl: string;
           thumbUrl: string | null;
@@ -168,42 +248,48 @@ export function PortfolioEditor({
 
         for (let i = 0; i < prepared.length; i++) {
           const { file, thumbFile, naturalWidth, naturalHeight } = prepared[i];
-          const { origIdx, thumbIdx } = r2Map[i];
-          const target = r2SignData.uploads[origIdx];
+          const route = routing[i];
 
-          const putRes = await fetch(target.uploadUrl, {
-            method: "PUT",
-            headers: {
-              "Content-Type": target.contentType || file.type || "image/jpeg",
-            },
-            body: file,
-          });
-
-          if (!putRes.ok) {
+          let imageUrl: string;
+          try {
+            if (route.origUseCloudinary) {
+              imageUrl = await uploadOneToCloudinary(file);
+            } else if (r2Uploads && route.r2OrigIdx !== null) {
+              imageUrl = await uploadOneToR2(file, r2Uploads[route.r2OrigIdx]);
+            } else if (hasCloudinary) {
+              // R2 not configured: try Cloudinary (will show clear >10MB error if oversized)
+              imageUrl = await uploadOneToCloudinary(file);
+            } else {
+              throw new Error("No hay almacenamiento en la nube configurado.");
+            }
+          } catch (uploadErr) {
             setError(
-              `Error al subir "${file.name}" a Cloudflare R2 (${putRes.status}). Revisá los permisos CORS del bucket.`
+              uploadErr instanceof Error
+                ? uploadErr.message
+                : `Error al subir "${file.name}".`
             );
             return;
           }
 
           let thumbUrl: string | null = null;
-          if (thumbFile && thumbIdx !== null) {
-            const thumbTarget = r2SignData.uploads[thumbIdx];
-            const thumbPutRes = await fetch(thumbTarget.uploadUrl, {
-              method: "PUT",
-              headers: {
-                "Content-Type":
-                  thumbTarget.contentType || thumbFile.type || "image/jpeg",
-              },
-              body: thumbFile,
-            });
-            if (thumbPutRes.ok) {
-              thumbUrl = thumbTarget.publicUrl;
+          if (thumbFile) {
+            try {
+              if (route.thumbUseCloudinary) {
+                thumbUrl = await uploadOneToCloudinary(thumbFile);
+              } else if (r2Uploads && route.r2ThumbIdx !== null) {
+                thumbUrl = await uploadOneToR2(
+                  thumbFile,
+                  r2Uploads[route.r2ThumbIdx]
+                );
+              }
+            } catch {
+              // Non-fatal: fallback to original imageUrl if thumbnail upload fails
+              thumbUrl = null;
             }
           }
 
           uploadedItems.push({
-            imageUrl: target.publicUrl,
+            imageUrl,
             thumbUrl,
             naturalWidth,
             naturalHeight,
@@ -228,75 +314,9 @@ export function PortfolioEditor({
         }
 
         if (!saveRes.ok || !saveData.photos) {
-          setError(saveData.error || "Error al guardar las fotos en el portfolio.");
-          return;
-        }
-
-        setPhotos((prev) => [...prev, ...saveData.photos!]);
-        router.refresh();
-        return;
-      }
-
-      // 2. Check if direct Cloudinary upload is available (bypasses Vercel's 4.5MB limit)
-      const signRes = await fetch("/api/cloudinary/sign", { method: "POST" });
-      const signData = await signRes.json().catch(() => ({ direct: false }));
-
-      if (signRes.ok && signData.direct) {
-        const uploadedItems: Array<{
-          imageUrl: string;
-          naturalWidth: number;
-          naturalHeight: number;
-        }> = [];
-
-        for (let i = 0; i < prepared.length; i++) {
-          const { file, naturalWidth, naturalHeight } = prepared[i];
-          const cloudForm = new FormData();
-          cloudForm.append("file", file);
-          cloudForm.append("api_key", signData.apiKey);
-          cloudForm.append("timestamp", String(signData.timestamp));
-          cloudForm.append("folder", signData.folder);
-          cloudForm.append("signature", signData.signature);
-
-          const cloudRes = await fetch(
-            `https://api.cloudinary.com/v1_1/${signData.cloudName}/image/upload`,
-            { method: "POST", body: cloudForm }
+          setError(
+            saveData.error || "Error al guardar las fotos en el portfolio."
           );
-
-          const cloudJson = await cloudRes.json().catch(() => ({}));
-          if (!cloudRes.ok || !cloudJson.secure_url) {
-            const msg =
-              cloudJson?.error?.message ||
-              `Error al subir "${file.name}" a Cloudinary.`;
-            setError(msg);
-            return;
-          }
-
-          uploadedItems.push({
-            imageUrl: cloudJson.secure_url,
-            naturalWidth,
-            naturalHeight,
-          });
-        }
-
-        const saveRes = await fetch(
-          `/api/portfolios/${initialPortfolio.id}/photos`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ photos: uploadedItems }),
-          }
-        );
-
-        const saveText = await saveRes.text();
-        let saveData: { photos?: EditorPhoto[]; error?: string } = {};
-        try {
-          saveData = JSON.parse(saveText);
-        } catch {
-          saveData = { error: "Respuesta inválida del servidor al guardar." };
-        }
-
-        if (!saveRes.ok || !saveData.photos) {
-          setError(saveData.error || "Error al guardar las fotos en el portfolio.");
           return;
         }
 
