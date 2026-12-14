@@ -158,25 +158,112 @@ export function PortfolioEditor({
         })
       );
 
-      const formData = new FormData();
-      files.forEach((f) => formData.append("files", f));
-      formData.append("meta", JSON.stringify(meta));
+      // Check if direct Cloudinary upload is available (bypasses Vercel's 4.5MB limit)
+      const signRes = await fetch("/api/cloudinary/sign", { method: "POST" });
+      const signData = await signRes.json().catch(() => ({ direct: false }));
 
-      const res = await fetch(`/api/portfolios/${initialPortfolio.id}/photos`, {
-        method: "POST",
-        body: formData,
-      });
-      const data = await res.json();
+      if (signRes.ok && signData.direct) {
+        const uploadedItems: Array<{
+          imageUrl: string;
+          naturalWidth: number;
+          naturalHeight: number;
+        }> = [];
 
-      if (!res.ok) {
-        setError(data.error || "Error al subir las fotos.");
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const cloudForm = new FormData();
+          cloudForm.append("file", file);
+          cloudForm.append("api_key", signData.apiKey);
+          cloudForm.append("timestamp", String(signData.timestamp));
+          cloudForm.append("folder", signData.folder);
+          cloudForm.append("signature", signData.signature);
+
+          const cloudRes = await fetch(
+            `https://api.cloudinary.com/v1_1/${signData.cloudName}/image/upload`,
+            { method: "POST", body: cloudForm }
+          );
+
+          const cloudJson = await cloudRes.json().catch(() => ({}));
+          if (!cloudRes.ok || !cloudJson.secure_url) {
+            const msg =
+              cloudJson?.error?.message ||
+              `Error al subir "${file.name}" a Cloudinary.`;
+            setError(msg);
+            return;
+          }
+
+          uploadedItems.push({
+            imageUrl: cloudJson.secure_url,
+            naturalWidth: meta[i].naturalWidth,
+            naturalHeight: meta[i].naturalHeight,
+          });
+        }
+
+        const saveRes = await fetch(
+          `/api/portfolios/${initialPortfolio.id}/photos`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ photos: uploadedItems }),
+          }
+        );
+
+        const saveText = await saveRes.text();
+        let saveData: { photos?: EditorPhoto[]; error?: string } = {};
+        try {
+          saveData = JSON.parse(saveText);
+        } catch {
+          saveData = { error: "Respuesta inválida del servidor al guardar." };
+        }
+
+        if (!saveRes.ok || !saveData.photos) {
+          setError(saveData.error || "Error al guardar las fotos en el portfolio.");
+          return;
+        }
+
+        setPhotos((prev) => [...prev, ...saveData.photos!]);
+        router.refresh();
         return;
       }
 
-      setPhotos((prev) => [...prev, ...data.photos]);
+      // Fallback: local server upload (1-by-1 to avoid payload size spikes)
+      for (let i = 0; i < files.length; i++) {
+        const formData = new FormData();
+        formData.append("files", files[i]);
+        formData.append("meta", JSON.stringify([meta[i]]));
+
+        const res = await fetch(
+          `/api/portfolios/${initialPortfolio.id}/photos`,
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
+
+        const text = await res.text();
+        let data: { photos?: EditorPhoto[]; error?: string } = {};
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = {
+            error:
+              res.status === 413
+                ? "La imagen supera el límite de tamaño del servidor (4.5 MB)."
+                : "Error inesperado del servidor al subir la foto.",
+          };
+        }
+
+        if (!res.ok || !data.photos) {
+          setError(data.error || "Error al subir las fotos.");
+          return;
+        }
+
+        setPhotos((prev) => [...prev, ...data.photos!]);
+      }
+
       router.refresh();
     } catch {
-      setError("Error de red al subir las imágenes.");
+      setError("Error de conexión al subir las imágenes.");
     } finally {
       setUploading(false);
       if (fileInputRef.current) {

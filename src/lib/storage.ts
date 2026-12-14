@@ -15,7 +15,7 @@ const ALLOWED_MIME_TO_EXT: Record<string, string> = {
 
 const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
 
-function getCloudinaryConfig() {
+export function getCloudinaryConfig() {
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
   const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
   const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
@@ -25,7 +25,7 @@ function getCloudinaryConfig() {
   return null;
 }
 
-function signCloudinaryParams(
+export function signCloudinaryParams(
   params: Record<string, string | number>,
   apiSecret: string
 ): string {

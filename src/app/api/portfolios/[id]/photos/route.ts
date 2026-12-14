@@ -5,6 +5,7 @@ import { saveUploadedImage } from "@/lib/storage";
 import { suggestGridDimensions } from "@/lib/utils";
 
 interface IncomingMeta {
+  imageUrl?: string;
   naturalWidth?: number;
   naturalHeight?: number;
   title?: string;
@@ -37,28 +38,7 @@ export async function POST(
   }
 
   try {
-    const formData = await request.formData();
-    const files = formData
-      .getAll("files")
-      .filter((entry): entry is File => entry instanceof File);
-
-    if (files.length === 0) {
-      return NextResponse.json(
-        { error: "Seleccioná al menos una foto para subir." },
-        { status: 400 }
-      );
-    }
-
-    let metaList: IncomingMeta[] = [];
-    const rawMeta = formData.get("meta");
-    if (typeof rawMeta === "string") {
-      try {
-        metaList = JSON.parse(rawMeta);
-      } catch {
-        metaList = [];
-      }
-    }
-
+    const contentType = request.headers.get("content-type") || "";
     const maxBottom = portfolio.photos.reduce(
       (acc, p) => Math.max(acc, p.y + p.h),
       0
@@ -70,38 +50,108 @@ export async function POST(
 
     const createdPhotos = [];
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const meta = metaList[i] || {};
-      const naturalWidth = Math.max(1, Number(meta.naturalWidth) || 1200);
-      const naturalHeight = Math.max(1, Number(meta.naturalHeight) || 800);
+    if (contentType.includes("application/json")) {
+      const body = await request.json();
+      const items: IncomingMeta[] = Array.isArray(body.photos)
+        ? body.photos
+        : [];
 
-      const imageUrl = await saveUploadedImage(file);
-      const { w, h } = suggestGridDimensions(naturalWidth, naturalHeight);
-
-      if (cursorX + w > 12) {
-        cursorX = 0;
-        cursorY += rowMaxH || 4;
-        rowMaxH = 0;
+      if (items.length === 0) {
+        return NextResponse.json(
+          { error: "No se recibieron fotos para guardar." },
+          { status: 400 }
+        );
       }
 
-      const photo = await prisma.photoItem.create({
-        data: {
-          portfolioId: portfolio.id,
-          imageUrl,
-          title: meta.title ? String(meta.title).trim() || null : null,
-          naturalWidth,
-          naturalHeight,
-          x: cursorX,
-          y: cursorY,
-          w,
-          h,
-        },
-      });
+      for (const item of items) {
+        const imageUrl = String(item.imageUrl || "").trim();
+        if (!imageUrl.startsWith("https://") && !imageUrl.startsWith("/api/uploads/")) {
+          continue;
+        }
+        const naturalWidth = Math.max(1, Number(item.naturalWidth) || 1200);
+        const naturalHeight = Math.max(1, Number(item.naturalHeight) || 800);
+        const { w, h } = suggestGridDimensions(naturalWidth, naturalHeight);
 
-      createdPhotos.push(photo);
-      cursorX += w;
-      rowMaxH = Math.max(rowMaxH, h);
+        if (cursorX + w > 12) {
+          cursorX = 0;
+          cursorY += rowMaxH || 4;
+          rowMaxH = 0;
+        }
+
+        const photo = await prisma.photoItem.create({
+          data: {
+            portfolioId: portfolio.id,
+            imageUrl,
+            title: item.title ? String(item.title).trim() || null : null,
+            naturalWidth,
+            naturalHeight,
+            x: cursorX,
+            y: cursorY,
+            w,
+            h,
+          },
+        });
+
+        createdPhotos.push(photo);
+        cursorX += w;
+        rowMaxH = Math.max(rowMaxH, h);
+      }
+    } else {
+      const formData = await request.formData();
+      const files = formData
+        .getAll("files")
+        .filter((entry): entry is File => entry instanceof File);
+
+      if (files.length === 0) {
+        return NextResponse.json(
+          { error: "Seleccioná al menos una foto para subir." },
+          { status: 400 }
+        );
+      }
+
+      let metaList: IncomingMeta[] = [];
+      const rawMeta = formData.get("meta");
+      if (typeof rawMeta === "string") {
+        try {
+          metaList = JSON.parse(rawMeta);
+        } catch {
+          metaList = [];
+        }
+      }
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const meta = metaList[i] || {};
+        const naturalWidth = Math.max(1, Number(meta.naturalWidth) || 1200);
+        const naturalHeight = Math.max(1, Number(meta.naturalHeight) || 800);
+
+        const imageUrl = await saveUploadedImage(file);
+        const { w, h } = suggestGridDimensions(naturalWidth, naturalHeight);
+
+        if (cursorX + w > 12) {
+          cursorX = 0;
+          cursorY += rowMaxH || 4;
+          rowMaxH = 0;
+        }
+
+        const photo = await prisma.photoItem.create({
+          data: {
+            portfolioId: portfolio.id,
+            imageUrl,
+            title: meta.title ? String(meta.title).trim() || null : null,
+            naturalWidth,
+            naturalHeight,
+            x: cursorX,
+            y: cursorY,
+            w,
+            h,
+          },
+        });
+
+        createdPhotos.push(photo);
+        cursorX += w;
+        rowMaxH = Math.max(rowMaxH, h);
+      }
     }
 
     await prisma.portfolio.update({
