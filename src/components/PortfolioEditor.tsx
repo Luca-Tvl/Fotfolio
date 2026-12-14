@@ -368,8 +368,8 @@ export function PortfolioEditor({
   return (
     <div className="min-h-screen pb-20">
       {/* Top Editor Action Bar */}
-      <div className="sm:sticky sm:top-16 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3 py-3 sm:px-6 lg:px-8">
+      <div className="sm:sticky sm:top-16 z-30 border-b border-zinc-800 bg-zinc-950 shadow-md shadow-black/40">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2.5 px-3 py-3 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
             <Link
               href="/dashboard"

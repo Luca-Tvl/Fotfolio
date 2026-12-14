@@ -28,7 +28,7 @@ export default function RootLayout({
     <html lang="es" className={`${inter.variable} ${playfair.variable}`}>
       <body className="min-h-screen flex flex-col font-sans bg-zinc-950 text-zinc-100">
         <Navbar />
-        <main className="flex-1 w-full overflow-x-hidden">{children}</main>
+        <main className="flex-1 w-full overflow-x-clip">{children}</main>
         <footer className="border-t border-zinc-900 bg-zinc-950 py-6 text-center text-xs text-zinc-500">
           <p>Fotfolio · Plataforma de portfolios fotográficos personalizables</p>
           <p className="mt-1 text-[11px] text-zinc-600">
