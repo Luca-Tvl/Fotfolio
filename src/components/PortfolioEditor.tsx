@@ -59,9 +59,11 @@ export interface EditorPortfolio {
 export function PortfolioEditor({
   initialPortfolio,
   username,
+  autoCompress = false,
 }: {
   initialPortfolio: EditorPortfolio;
   username: string;
+  autoCompress?: boolean;
 }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -130,7 +132,7 @@ export function PortfolioEditor({
       }
 
       const prepared = await Promise.all(
-        files.map((file) => prepareImageForUpload(file))
+        files.map((file) => prepareImageForUpload(file, autoCompress))
       );
 
       // 1. Prefer direct Cloudflare R2 presigned upload (no 10MB limit, 100% original quality)

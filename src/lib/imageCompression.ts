@@ -1,10 +1,6 @@
 const MAX_ORIGINAL_BYTES = 9.5 * 1024 * 1024; // 9.5 MB (margen seguro bajo los 10 MB de Cloudinary Free)
 const MAX_DIMENSION_PX = 3840; // 4K lado largo
 
-export function isAutoCompressionEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_AUTO_COMPRESS_IMAGES === "true";
-}
-
 function loadImageDimensions(
   file: File
 ): Promise<{ img: HTMLImageElement; url: string; width: number; height: number }> {
@@ -37,11 +33,14 @@ function canvasToJpegBlob(
 }
 
 /**
- * Mide las dimensiones naturales de la imagen y, si supera los 9.5 MB y la flag
- * NEXT_PUBLIC_AUTO_COMPRESS_IMAGES no está en "false", la redimensiona a máx. 3840px
+ * Mide las dimensiones naturales de la imagen y, si supera los 9.5 MB y
+ * autoCompress está activo (AUTO_COMPRESS_IMAGES="true"), la redimensiona a máx. 3840px
  * y comprime a JPEG de alta calidad para respetar el límite gratuito de Cloudinary.
  */
-export async function prepareImageForUpload(file: File): Promise<{
+export async function prepareImageForUpload(
+  file: File,
+  autoCompress = false
+): Promise<{
   file: File;
   naturalWidth: number;
   naturalHeight: number;
@@ -62,7 +61,7 @@ export async function prepareImageForUpload(file: File): Promise<{
   const { img, url, width, height } = loaded;
 
   try {
-    if (!isAutoCompressionEnabled() || file.size <= MAX_ORIGINAL_BYTES) {
+    if (!autoCompress || file.size <= MAX_ORIGINAL_BYTES) {
       return { file, naturalWidth: width, naturalHeight: height };
     }
 
@@ -78,6 +77,8 @@ export async function prepareImageForUpload(file: File): Promise<{
       return { file, naturalWidth: width, naturalHeight: height };
     }
 
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
     const qualities = [0.92, 0.85, 0.78];

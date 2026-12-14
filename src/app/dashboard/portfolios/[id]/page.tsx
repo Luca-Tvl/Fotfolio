@@ -30,5 +30,13 @@ export default async function EditPortfolioPage({
     notFound();
   }
 
-  return <PortfolioEditor initialPortfolio={portfolio} username={user.username} />;
+  const autoCompress = process.env.AUTO_COMPRESS_IMAGES === "true";
+
+  return (
+    <PortfolioEditor
+      initialPortfolio={portfolio}
+      username={user.username}
+      autoCompress={autoCompress}
+    />
+  );
 }
