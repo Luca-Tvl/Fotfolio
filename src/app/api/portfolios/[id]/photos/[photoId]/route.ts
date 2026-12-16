@@ -46,6 +46,23 @@ export async function PATCH(
       data.objectFit = body.objectFit;
     }
 
+    if (typeof body.isCover === "boolean") {
+      if (body.isCover) {
+        const [, updated] = await prisma.$transaction([
+          prisma.photoItem.updateMany({
+            where: { portfolioId: id, id: { not: photo.id } },
+            data: { isCover: false },
+          }),
+          prisma.photoItem.update({
+            where: { id: photo.id },
+            data: { ...data, isCover: true },
+          }),
+        ]);
+        return NextResponse.json({ photo: updated });
+      }
+      data.isCover = false;
+    }
+
     const updated = await prisma.photoItem.update({
       where: { id: photo.id },
       data,

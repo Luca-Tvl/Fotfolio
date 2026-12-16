@@ -19,8 +19,64 @@ export const ALLOWED_MIME_TO_EXT: Record<string, string> = {
   "image/avif": "avif",
 };
 
-const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_FILE_SIZE_BYTES = 30 * 1024 * 1024; // 30 MB
 const CLOUDINARY_MAX_BYTES = 9.5 * 1024 * 1024; // 9.5 MB (margen seguro bajo 10 MB)
+
+function hasValidImageMagicBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 12) return false;
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return true;
+  }
+  // GIF: GIF87a / GIF89a
+  if (
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return true;
+  }
+  // WEBP: RIFF....WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return true;
+  }
+  // AVIF / ISO BMFF: ....ftyp(avif|avis|mif1)
+  if (
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+    if (brand === "avif" || brand === "avis" || brand === "mif1") {
+      return true;
+    }
+  }
+  return false;
+}
 
 export function getR2Config() {
   const accountId = process.env.R2_ACCOUNT_ID?.trim();
@@ -118,8 +174,19 @@ export async function saveUploadedImage(file: File): Promise<string> {
     );
   }
 
+  if (file.size <= 0) {
+    throw new Error("El archivo está vacío o dañado.");
+  }
+
   if (file.size > MAX_FILE_SIZE_BYTES) {
-    throw new Error("La imagen supera el límite máximo de 50 MB.");
+    throw new Error("La imagen supera el límite máximo de 30 MB.");
+  }
+
+  const headerBuf = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (!hasValidImageMagicBytes(headerBuf)) {
+    throw new Error(
+      "El archivo está corrupto o no corresponde a un formato de imagen válido (JPG, PNG, WEBP, AVIF o GIF)."
+    );
   }
 
   const r2 = getR2Config();

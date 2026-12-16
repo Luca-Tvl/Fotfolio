@@ -6,8 +6,11 @@ import {
   getR2Config,
 } from "@/lib/storage";
 
+const MAX_R2_FILE_BYTES = 30 * 1024 * 1024; // 30 MB
+
 interface PresignFileReq {
   contentType?: string;
+  size?: number;
 }
 
 export async function POST(request: Request) {
@@ -42,6 +45,21 @@ export async function POST(request: Request) {
           },
           { status: 400 }
         );
+      }
+
+      if (typeof file.size === "number") {
+        if (file.size <= 0) {
+          return NextResponse.json(
+            { error: "El archivo está vacío o corrupto." },
+            { status: 400 }
+          );
+        }
+        if (file.size > MAX_R2_FILE_BYTES) {
+          return NextResponse.json(
+            { error: "La imagen supera el límite máximo de 30 MB." },
+            { status: 400 }
+          );
+        }
       }
 
       const signed = await createR2PresignedUpload(contentType);

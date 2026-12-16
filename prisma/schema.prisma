@@ -54,6 +54,7 @@ model PhotoItem {
   thumbUrl      String?
   title         String?
   caption       String?
+  isCover       Boolean   @default(false)
   objectFit     String    @default("cover")
   naturalWidth  Int       @default(1200)
   naturalHeight Int       @default(800)

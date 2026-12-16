@@ -41,7 +41,12 @@ export async function generateMetadata({
       description: true,
       isPublic: true,
       photos: {
-        orderBy: [{ y: "asc" }, { x: "asc" }, { createdAt: "asc" }],
+        orderBy: [
+          { isCover: "desc" },
+          { y: "asc" },
+          { x: "asc" },
+          { createdAt: "asc" },
+        ],
         take: 1,
         select: { imageUrl: true, thumbUrl: true },
       },

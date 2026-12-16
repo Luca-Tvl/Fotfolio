@@ -22,6 +22,7 @@ import {
   Save,
   Settings2,
   SlidersHorizontal,
+  Star,
   Trash2,
   UploadCloud,
   X,
@@ -35,6 +36,7 @@ export interface EditorPhoto {
   thumbUrl?: string | null;
   title: string | null;
   caption: string | null;
+  isCover?: boolean;
   objectFit: string;
   naturalWidth: number;
   naturalHeight: number;
@@ -137,16 +139,14 @@ export function PortfolioEditor({
   }
 
   async function handleFilesUpload(fileList: FileList | File[]) {
-    const files = Array.from(fileList).filter((f) =>
-      f.type.startsWith("image/")
-    );
+    const files = Array.from(fileList);
     if (files.length === 0) return;
 
     setUploading(true);
     setUploadProgress({
       current: 0,
       total: files.length,
-      filename: "Preparando imágenes...",
+      filename: "Validando y preparando imágenes...",
     });
     setError(null);
 
@@ -167,7 +167,7 @@ export function PortfolioEditor({
       const hasCloudinary = Boolean(signRes.ok && signData.direct);
 
       // Decide per-file destination: <= 9.5MB -> Cloudinary (if configured), > 9.5MB -> R2
-      const r2Requests: Array<{ contentType: string }> = [];
+      const r2Requests: Array<{ contentType: string; size: number }> = [];
       const routing = prepared.map((item) => {
         const origUseCloudinary =
           hasCloudinary && item.file.size <= CLOUDINARY_THRESHOLD_BYTES;
@@ -176,7 +176,10 @@ export function PortfolioEditor({
         let r2OrigIdx: number | null = null;
         if (!origUseCloudinary) {
           r2OrigIdx = r2Requests.length;
-          r2Requests.push({ contentType: item.file.type || "image/jpeg" });
+          r2Requests.push({
+            contentType: item.file.type || "image/jpeg",
+            size: item.file.size,
+          });
         }
 
         let r2ThumbIdx: number | null = null;
@@ -184,6 +187,7 @@ export function PortfolioEditor({
           r2ThumbIdx = r2Requests.length;
           r2Requests.push({
             contentType: item.thumbFile.type || "image/jpeg",
+            size: item.thumbFile.size,
           });
         }
 
@@ -399,8 +403,12 @@ export function PortfolioEditor({
       }
 
       router.refresh();
-    } catch {
-      setError("Error de conexión al subir las imágenes.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Error de conexión al subir las imágenes."
+      );
     } finally {
       setUploading(false);
       setUploadProgress(null);
@@ -485,6 +493,33 @@ export function PortfolioEditor({
       })
     );
     setIsDirty(true);
+  }
+
+  async function toggleCoverPhoto(photo: EditorPhoto) {
+    const nextCover = !photo.isCover;
+    const prevPhotos = photos;
+    setPhotos((prev) =>
+      prev.map((p) => ({
+        ...p,
+        isCover: p.id === photo.id ? nextCover : nextCover ? false : p.isCover,
+      }))
+    );
+
+    const res = await fetch(
+      `/api/portfolios/${initialPortfolio.id}/photos/${photo.id}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isCover: nextCover }),
+      }
+    );
+
+    if (!res.ok) {
+      setPhotos(prevPhotos);
+      setError("No se pudo actualizar la foto principal para SEO.");
+    } else {
+      router.refresh();
+    }
   }
 
   async function toggleObjectFit(photo: EditorPhoto) {
@@ -1526,10 +1561,18 @@ export function PortfolioEditor({
                             </div>
                           )}
 
-                          {/* Dimensions badge top-left */}
+                          {/* Dimensions badge / SEO cover badge top-left */}
                           {!deleteMode && (
-                            <div className="pointer-events-none absolute left-2.5 top-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[11px] font-mono text-zinc-200 opacity-0 group-hover:opacity-100 transition backdrop-blur-sm">
-                              {photo.w} × {photo.h}
+                            <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-1.5">
+                              {photo.isCover && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-zinc-950 shadow">
+                                  <Star className="h-3 w-3 fill-zinc-950" />
+                                  Portada SEO
+                                </span>
+                              )}
+                              <span className="rounded-md bg-black/70 px-2 py-0.5 text-[11px] font-mono text-zinc-200 opacity-0 group-hover:opacity-100 transition backdrop-blur-sm">
+                                {photo.w} × {photo.h}
+                              </span>
                             </div>
                           )}
 
@@ -1580,6 +1623,27 @@ export function PortfolioEditor({
                                   12×6
                                 </button>
                               </div>
+
+                              <button
+                                type="button"
+                                onClick={() => toggleCoverPhoto(photo)}
+                                title={
+                                  photo.isCover
+                                    ? "Quitar como foto principal para SEO"
+                                    : "Elegir como foto principal para SEO"
+                                }
+                                className={`rounded-lg p-1.5 border backdrop-blur-md transition ${
+                                  photo.isCover
+                                    ? "border-amber-400 bg-amber-400 text-zinc-950"
+                                    : "border-white/10 bg-black/75 text-zinc-200 hover:bg-black hover:text-amber-300"
+                                }`}
+                              >
+                                <Star
+                                  className={`h-3.5 w-3.5 ${
+                                    photo.isCover ? "fill-zinc-950" : ""
+                                  }`}
+                                />
+                              </button>
 
                               <button
                                 type="button"
