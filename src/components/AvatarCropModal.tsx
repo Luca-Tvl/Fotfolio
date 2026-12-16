@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, ZoomIn, ZoomOut, X, Check } from "lucide-react";
+import { Camera, Loader2, ZoomIn, ZoomOut, X, Check } from "lucide-react";
 
 interface AvatarCropModalProps {
   imageSrc: string;
   onClose: () => void;
   onConfirm: (croppedFile: File) => Promise<void>;
+  onSelectNewFile?: (file: File) => void;
 }
 
 const PREVIEW_SIZE = 240;
@@ -16,6 +17,7 @@ export function AvatarCropModal({
   imageSrc,
   onClose,
   onConfirm,
+  onSelectNewFile,
 }: AvatarCropModalProps) {
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [naturalSize, setNaturalSize] = useState<{
@@ -224,28 +226,49 @@ export function AvatarCropModal({
           <ZoomIn className="h-4 w-4 shrink-0 text-zinc-400" />
         </div>
 
-        <div className="mt-5 flex items-center justify-end gap-2.5">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="rounded-xl px-4 py-2 text-xs font-medium text-zinc-400 hover:text-white"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={saving || !naturalSize}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-60 transition"
-          >
-            {saving ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Check className="h-3.5 w-3.5" />
-            )}
-            <span>{saving ? "Guardando..." : "Aplicar y guardar"}</span>
-          </button>
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5">
+          {onSelectNewFile ? (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
+              <Camera className="h-3.5 w-3.5 text-amber-400" />
+              <span>Cambiar foto</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file) onSelectNewFile(file);
+                }}
+                className="hidden"
+              />
+            </label>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="rounded-xl px-3.5 py-2 text-xs font-medium text-zinc-400 hover:text-white"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              disabled={saving || !naturalSize}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-300 disabled:opacity-60 transition"
+            >
+              {saving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Check className="h-3.5 w-3.5" />
+              )}
+              <span>{saving ? "Guardando..." : "Aplicar y guardar"}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

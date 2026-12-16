@@ -34,6 +34,7 @@ model Portfolio {
   description     String?
   isPublic        Boolean     @default(true)
   theme           String      @default("dark")
+  cols            Int         @default(12)
   maxWidth        Int         @default(1200)
   gap             Int         @default(16)
   rowHeight       Int         @default(90)

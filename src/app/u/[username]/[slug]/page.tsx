@@ -203,6 +203,7 @@ export default async function PublicPortfolioPage({
       <div className="mx-auto w-full px-4 sm:px-6 lg:px-8">
         <PublicPortfolioGrid
           photos={portfolio.photos}
+          cols={portfolio.cols}
           maxWidth={portfolio.maxWidth}
           gap={portfolio.gap}
           rowHeight={portfolio.rowHeight}

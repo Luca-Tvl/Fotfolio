@@ -105,6 +105,10 @@ export async function PATCH(
       data.theme = body.theme;
     }
 
+    if (typeof body.cols === "number") {
+      data.cols = Math.max(12, Math.min(24, Math.round(body.cols)));
+    }
+
     if (typeof body.maxWidth === "number") {
       const rounded = Math.round(body.maxWidth);
       data.maxWidth =

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,6 +14,7 @@ import {
   Loader2,
   Mail,
   MapPin,
+  Pencil,
   Phone,
   Save,
 } from "lucide-react";
@@ -41,6 +42,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [cropIsObjectUrl, setCropIsObjectUrl] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   const [displayName, setDisplayName] = useState(initialUser.displayName);
   const [username, setUsername] = useState(initialUser.username);
@@ -65,14 +67,20 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
     setCropIsObjectUrl(false);
   }
 
+  function openCropWithFile(file: File) {
+    if (cropSrc && cropIsObjectUrl) {
+      URL.revokeObjectURL(cropSrc);
+    }
+    const objectUrl = URL.createObjectURL(file);
+    setCropSrc(objectUrl);
+    setCropIsObjectUrl(true);
+  }
+
   function handleAvatarSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-
-    const objectUrl = URL.createObjectURL(file);
-    setCropSrc(objectUrl);
-    setCropIsObjectUrl(true);
+    openCropWithFile(file);
   }
 
   async function uploadCroppedAvatar(file: File) {
@@ -175,18 +183,41 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
 
         {/* Avatar section */}
         <div className="mt-6 flex flex-wrap items-center gap-4 sm:gap-5 border-b border-zinc-800/80 pb-6">
-          <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-full border-2 border-zinc-700 bg-zinc-950">
-            {avatarUrl ? (
-              <img
-                src={avatarUrl}
-                alt={displayName}
-                className="h-full w-full object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full items-center justify-center text-2xl font-serif font-semibold text-amber-400">
-                {displayName.charAt(0).toUpperCase()}
-              </div>
-            )}
+          <div className="relative h-20 w-20 shrink-0">
+            <div className="h-20 w-20 overflow-hidden rounded-full border-2 border-zinc-700 bg-zinc-950">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={displayName}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full w-full items-center justify-center text-2xl font-serif font-semibold text-amber-400">
+                  {displayName.charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (avatarUrl) {
+                  setCropSrc(avatarUrl);
+                  setCropIsObjectUrl(false);
+                } else {
+                  avatarInputRef.current?.click();
+                }
+              }}
+              title={
+                avatarUrl
+                  ? "Ajustar o cambiar foto de perfil"
+                  : "Subir foto de perfil"
+              }
+              aria-label="Editar foto de perfil"
+              className="absolute -bottom-0.5 -right-0.5 flex h-7 w-7 items-center justify-center rounded-full border-2 border-zinc-900 bg-amber-400 text-zinc-950 shadow-md hover:bg-amber-300 transition"
+            >
+              <Pencil className="h-3.5 w-3.5 stroke-[2.4]" />
+            </button>
           </div>
 
           <div className="min-w-0 flex-1">
@@ -201,6 +232,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
                   {uploadingAvatar ? "Subiendo..." : "Subir foto de perfil"}
                 </span>
                 <input
+                  ref={avatarInputRef}
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
                   onChange={handleAvatarSelect}
@@ -223,7 +255,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
               )}
             </div>
             <p className="mt-1.5 text-xs text-zinc-500">
-              Podés mover y hacer zoom para elegir qué parte se ve en el círculo.
+              Tocá el lápiz sobre tu foto para ajustar el encuadre o cambiarla.
             </p>
           </div>
         </div>
@@ -391,6 +423,7 @@ export function ProfileForm({ initialUser }: { initialUser: UserProfile }) {
           imageSrc={cropSrc}
           onClose={closeCropModal}
           onConfirm={uploadCroppedAvatar}
+          onSelectNewFile={openCropWithFile}
         />
       )}
     </div>

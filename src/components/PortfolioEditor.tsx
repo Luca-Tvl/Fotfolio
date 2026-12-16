@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import ReactGridLayout, { type Layout } from "react-grid-layout";
@@ -18,6 +18,7 @@ import {
   Maximize2,
   Minimize2,
   Pencil,
+  Plus,
   Save,
   Settings2,
   SlidersHorizontal,
@@ -50,6 +51,7 @@ export interface EditorPortfolio {
   description: string | null;
   isPublic: boolean;
   theme: string;
+  cols: number;
   maxWidth: number;
   gap: number;
   rowHeight: number;
@@ -68,7 +70,8 @@ export function PortfolioEditor({
 }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { containerRef, width, mounted } = useContainerWidth(1200);
+  const { containerRef: outerRef, width: outerWidth, mounted } =
+    useContainerWidth(1200);
 
   // Portfolio settings state
   const [title, setTitle] = useState(initialPortfolio.title);
@@ -80,6 +83,8 @@ export function PortfolioEditor({
   const [theme, setTheme] = useState<"dark" | "light">(
     initialPortfolio.theme === "light" ? "light" : "dark"
   );
+  const [cols, setCols] = useState<number>(initialPortfolio.cols ?? 12);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
   const [maxWidth, setMaxWidth] = useState<number>(
     initialPortfolio.maxWidth ?? 1200
   );
@@ -97,7 +102,16 @@ export function PortfolioEditor({
 
   // Upload & Save state
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{
+    current: number;
+    total: number;
+    filename: string;
+  } | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const dragCounterRef = useRef(0);
+  const handleFilesUploadRef = useRef<(fileList: FileList | File[]) => void>(
+    () => {}
+  );
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +143,11 @@ export function PortfolioEditor({
     if (files.length === 0) return;
 
     setUploading(true);
+    setUploadProgress({
+      current: 0,
+      total: files.length,
+      filename: "Preparando imágenes...",
+    });
     setError(null);
 
     try {
@@ -242,18 +261,17 @@ export function PortfolioEditor({
         return target.publicUrl;
       };
 
-      // If at least one cloud provider is available, upload directly from browser
+      // If at least one cloud provider is available, upload directly from browser 1-by-1 so each photo appears as it finishes
       if (hasCloudinary || r2Uploads) {
-        const uploadedItems: Array<{
-          imageUrl: string;
-          thumbUrl: string | null;
-          naturalWidth: number;
-          naturalHeight: number;
-        }> = [];
-
         for (let i = 0; i < prepared.length; i++) {
           const { file, thumbFile, naturalWidth, naturalHeight } = prepared[i];
           const route = routing[i];
+
+          setUploadProgress({
+            current: i + 1,
+            total: prepared.length,
+            filename: file.name,
+          });
 
           let imageUrl: string;
           try {
@@ -293,39 +311,42 @@ export function PortfolioEditor({
             }
           }
 
-          uploadedItems.push({
-            imageUrl,
-            thumbUrl,
-            naturalWidth,
-            naturalHeight,
-          });
-        }
-
-        const saveRes = await fetch(
-          `/api/portfolios/${initialPortfolio.id}/photos`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ photos: uploadedItems }),
-          }
-        );
-
-        const saveText = await saveRes.text();
-        let saveData: { photos?: EditorPhoto[]; error?: string } = {};
-        try {
-          saveData = JSON.parse(saveText);
-        } catch {
-          saveData = { error: "Respuesta inválida del servidor al guardar." };
-        }
-
-        if (!saveRes.ok || !saveData.photos) {
-          setError(
-            saveData.error || "Error al guardar las fotos en el portfolio."
+          const saveRes = await fetch(
+            `/api/portfolios/${initialPortfolio.id}/photos`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                photos: [
+                  {
+                    imageUrl,
+                    thumbUrl,
+                    naturalWidth,
+                    naturalHeight,
+                  },
+                ],
+              }),
+            }
           );
-          return;
+
+          const saveText = await saveRes.text();
+          let saveData: { photos?: EditorPhoto[]; error?: string } = {};
+          try {
+            saveData = JSON.parse(saveText);
+          } catch {
+            saveData = { error: "Respuesta inválida del servidor al guardar." };
+          }
+
+          if (!saveRes.ok || !saveData.photos) {
+            setError(
+              saveData.error || "Error al guardar las fotos en el portfolio."
+            );
+            return;
+          }
+
+          setPhotos((prev) => [...prev, ...saveData.photos!]);
         }
 
-        setPhotos((prev) => [...prev, ...saveData.photos!]);
         router.refresh();
         return;
       }
@@ -333,6 +354,11 @@ export function PortfolioEditor({
       // Fallback: local server upload (1-by-1 to avoid payload size spikes)
       for (let i = 0; i < prepared.length; i++) {
         const { file, thumbFile, naturalWidth, naturalHeight } = prepared[i];
+        setUploadProgress({
+          current: i + 1,
+          total: prepared.length,
+          filename: file.name,
+        });
         const formData = new FormData();
         formData.append("files", file);
         if (thumbFile) {
@@ -377,11 +403,60 @@ export function PortfolioEditor({
       setError("Error de conexión al subir las imágenes.");
     } finally {
       setUploading(false);
+      setUploadProgress(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
     }
   }
+
+  handleFilesUploadRef.current = handleFilesUpload;
+
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) =>
+      Boolean(e.dataTransfer?.types && e.dataTransfer.types.includes("Files"));
+
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragCounterRef.current += 1;
+      setDragActive(true);
+    };
+
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+    };
+
+    const onDragLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+      if (dragCounterRef.current === 0) {
+        setDragActive(false);
+      }
+    };
+
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragCounterRef.current = 0;
+      setDragActive(false);
+      if (e.dataTransfer?.files?.length) {
+        handleFilesUploadRef.current(e.dataTransfer.files);
+      }
+    };
+
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
 
   function syncLayoutToState(nextLayout: Layout[]) {
     const map = new Map(nextLayout.map((item) => [item.i, item]));
@@ -405,7 +480,7 @@ export function PortfolioEditor({
     setPhotos((prev) =>
       prev.map((p) => {
         if (p.id !== photoId) return p;
-        const clampedX = Math.min(p.x, 12 - w);
+        const clampedX = Math.min(p.x, cols - w);
         return { ...p, x: Math.max(0, clampedX), w, h };
       })
     );
@@ -519,6 +594,60 @@ export function PortfolioEditor({
     }
   }
 
+  function addLeftColumn() {
+    if (cols >= 24) return;
+    setCols((c) => Math.min(24, c + 1));
+    setPhotos((prev) => prev.map((p) => ({ ...p, x: p.x + 1 })));
+    setIsDirty(true);
+  }
+
+  function addRightColumn() {
+    if (cols >= 24) return;
+    setCols((c) => Math.min(24, c + 1));
+    setIsDirty(true);
+  }
+
+  function removeSideColumn() {
+    if (cols <= 12) return;
+    const nextCols = Math.max(12, cols - 1);
+    setCols(nextCols);
+    setPhotos((prev) =>
+      prev.map((p) => {
+        const nextW = Math.min(p.w, nextCols);
+        const nextX = Math.max(0, Math.min(p.x, nextCols - nextW));
+        return { ...p, x: nextX, w: nextW };
+      })
+    );
+    setIsDirty(true);
+  }
+
+  async function handleToggleVisibility() {
+    const nextPublic = !isPublic;
+    setIsPublic(nextPublic);
+    setTogglingVisibility(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/portfolios/${initialPortfolio.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isPublic: nextPublic }),
+      });
+      if (!res.ok) {
+        setIsPublic(!nextPublic);
+        setError("No se pudo cambiar la visibilidad del portfolio.");
+        return;
+      }
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2000);
+      router.refresh();
+    } catch {
+      setIsPublic(!nextPublic);
+      setError("Error de conexión al cambiar visibilidad.");
+    } finally {
+      setTogglingVisibility(false);
+    }
+  }
+
   async function persistAll(silent = false) {
     setSaving(true);
     if (!silent) setError(null);
@@ -534,6 +663,7 @@ export function PortfolioEditor({
             description,
             isPublic,
             theme,
+            cols,
             maxWidth,
             gap,
             rowHeight,
@@ -587,21 +717,53 @@ export function PortfolioEditor({
     w: p.w,
     h: p.h,
     minW: 2,
-    maxW: 12,
+    maxW: cols,
     minH: 2,
     maxH: 20,
   }));
 
-  const effectiveGap = width < 520 ? Math.min(gap, 8) : gap;
+  const showSideButtons =
+    mounted &&
+    outerWidth >= 560 &&
+    !deleteMode &&
+    photos.length > 0 &&
+    cols < 24;
+  const effectiveGap = outerWidth < 520 ? Math.min(gap, 8) : gap;
+  const totalTracks = cols + (showSideButtons ? 2 : 0);
+  const colWidth = Math.max(
+    16,
+    (outerWidth - effectiveGap * (totalTracks - 1)) / totalTracks
+  );
+  const gridWidth = showSideButtons
+    ? Math.max(200, outerWidth - 2 * colWidth - 2 * effectiveGap)
+    : outerWidth;
   const effectiveRowHeight = Math.max(
     40,
-    Math.round(rowHeight * (width / 1200))
+    Math.round(rowHeight * (gridWidth / 1200))
   );
 
   const isLight = theme === "light";
 
   return (
     <div className="min-h-screen pb-20">
+      {/* Full-window Drag & Drop Upload Overlay */}
+      {dragActive && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/80 p-6 backdrop-blur-sm">
+          <div className="flex max-w-md flex-col items-center rounded-3xl border-2 border-dashed border-amber-400 bg-zinc-900/95 px-10 py-12 text-center shadow-2xl">
+            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-400">
+              <UploadCloud className="h-8 w-8" />
+            </div>
+            <p className="font-serif text-2xl font-semibold text-white">
+              Soltá tus fotos aquí
+            </p>
+            <p className="mt-2 text-sm text-zinc-400">
+              Se subirán directamente a este portfolio y se ubicarán en la
+              grilla.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Top Editor Action Bar */}
       <div className="sm:sticky sm:top-16 z-30 border-b border-zinc-800 bg-zinc-950 shadow-md shadow-black/40">
         <div className="flex w-full flex-wrap items-center justify-between gap-2.5 px-3 py-3 sm:px-6 lg:px-8">
@@ -615,25 +777,42 @@ export function PortfolioEditor({
             </Link>
 
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h1 className="truncate max-w-[180px] sm:max-w-xs font-serif text-base sm:text-lg font-semibold text-white">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2.5">
+                <h1 className="truncate max-w-[160px] sm:max-w-xs font-serif text-base sm:text-lg font-semibold text-white">
                   {title}
                 </h1>
-                {isPublic ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+
+                <button
+                  type="button"
+                  onClick={handleToggleVisibility}
+                  disabled={togglingVisibility}
+                  title={
+                    isPublic
+                      ? "Visible para cualquiera · Clic para pasar a Privado"
+                      : "Solo visible para vos · Clic para hacer Público"
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    isPublic
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                      : "border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-amber-400/50 hover:text-white"
+                  }`}
+                >
+                  {togglingVisibility ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : isPublic ? (
                     <Globe className="h-3 w-3" />
-                    Público
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] font-medium text-zinc-400">
+                  ) : (
                     <Lock className="h-3 w-3" />
-                    Privado
+                  )}
+                  <span>{isPublic ? "Público" : "Privado"}</span>
+                  <span className="hidden sm:inline text-[10px] opacity-70">
+                    · cambiar
                   </span>
-                )}
+                </button>
 
                 {isDirty && (
                   <span className="rounded-full bg-amber-400/15 border border-amber-400/30 px-2 py-0.5 text-[11px] font-medium text-amber-300">
-                    Cambios sin guardar
+                    Sin guardar
                   </span>
                 )}
                 {savedNotice && !isDirty && (
@@ -670,23 +849,13 @@ export function PortfolioEditor({
                 <ImagePlus className="h-4 w-4" />
               )}
               <span>
-                {uploading ? "Subiendo..." : "Subir"}
-                <span className="hidden sm:inline"> Fotos</span>
+                {uploading
+                  ? uploadProgress && uploadProgress.current > 0
+                    ? `Subiendo ${uploadProgress.current}/${uploadProgress.total}`
+                    : "Subiendo..."
+                  : "Subir"}
+                {!uploading && <span className="hidden sm:inline"> Fotos</span>}
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowGuides((v) => !v)}
-              title="Mostrar u ocultar columnas guía"
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 sm:px-3 py-2 text-xs font-medium transition ${
-                showGuides
-                  ? "border-zinc-700 bg-zinc-800 text-zinc-100"
-                  : "border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-white"
-              }`}
-            >
-              <Grid className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Guías</span>
             </button>
 
             <button
@@ -700,7 +869,7 @@ export function PortfolioEditor({
             >
               <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
               <span>
-                Ajustes<span className="hidden sm:inline"> y Diseño</span>
+                Diseño<span className="hidden sm:inline"> y Ajustes</span>
               </span>
             </button>
 
@@ -950,6 +1119,43 @@ export function PortfolioEditor({
           </div>
         )}
 
+        {uploading && uploadProgress && (
+          <div className="mb-6 rounded-2xl border border-amber-400/35 bg-amber-400/10 p-4">
+            <div className="mb-2 flex items-center justify-between gap-3 text-xs sm:text-sm">
+              <div className="flex min-w-0 items-center gap-2.5 text-amber-200">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-400" />
+                <span className="truncate font-medium">
+                  {uploadProgress.current > 0
+                    ? `Subiendo foto ${uploadProgress.current} de ${uploadProgress.total}: ${uploadProgress.filename}`
+                    : uploadProgress.filename}
+                </span>
+              </div>
+              <span className="shrink-0 font-mono text-xs font-semibold text-amber-300">
+                {uploadProgress.total > 0
+                  ? `${Math.round((uploadProgress.current / uploadProgress.total) * 100)}%`
+                  : "0%"}
+              </span>
+            </div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-900">
+              <div
+                className="h-full rounded-full bg-amber-400 transition-all duration-300"
+                style={{
+                  width: `${
+                    uploadProgress.total > 0
+                      ? Math.max(
+                          6,
+                          Math.round(
+                            (uploadProgress.current / uploadProgress.total) * 100
+                          )
+                        )
+                      : 10
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         {/* Instructions + Dropzone Bar */}
         <div
           onDragOver={(e) => {
@@ -994,62 +1200,113 @@ export function PortfolioEditor({
           </div>
 
           <div className="text-xs text-zinc-500 shrink-0">
-            Grilla de 12 columnas · {photos.length}{" "}
+            Grilla de {cols} columnas · {photos.length}{" "}
             {photos.length === 1 ? "foto" : "fotos"}
           </div>
         </div>
 
-        {/* Quick Grid Width Control Bar */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mr-1">
-              Ancho de grilla:
-            </span>
-            {[
-              { label: "Angosta", value: 760 },
-              { label: "Media", value: 980 },
-              { label: "Estándar", value: 1200 },
-              { label: "Amplia", value: 1480 },
-              { label: "100% Completa", value: 0 },
-            ].map((preset) => {
-              const active = maxWidth === preset.value;
-              return (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setMaxWidth(preset.value);
-                    setIsDirty(true);
-                  }}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    active
-                      ? "bg-amber-400 text-zinc-950 font-semibold"
-                      : "bg-zinc-950 text-zinc-300 border border-zinc-800 hover:border-zinc-700 hover:text-white"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              );
-            })}
+        {/* Quick Grid Width & Side Columns Control Bar */}
+        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mr-1">
+                Ancho:
+              </span>
+              {[
+                { label: "Angosta", value: 760 },
+                { label: "Media", value: 980 },
+                { label: "Estándar", value: 1200 },
+                { label: "Amplia", value: 1480 },
+                { label: "100%", value: 0 },
+              ].map((preset) => {
+                const active = maxWidth === preset.value;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setMaxWidth(preset.value);
+                      setIsDirty(true);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                      active
+                        ? "bg-amber-400 text-zinc-950 font-semibold"
+                        : "bg-zinc-950 text-zinc-300 border border-zinc-800 hover:border-zinc-700 hover:text-white"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex w-full sm:w-auto sm:min-w-[200px] items-center gap-3 flex-1 sm:flex-initial">
+              <input
+                type="range"
+                min={600}
+                max={1800}
+                step={20}
+                value={maxWidth === 0 ? 1800 : maxWidth}
+                onChange={(e) => {
+                  setMaxWidth(Number(e.target.value));
+                  setIsDirty(true);
+                }}
+                aria-label="Ajustar ancho de grilla en píxeles"
+                className="w-full sm:w-36 accent-amber-400"
+              />
+              <span className="w-16 text-right font-mono text-xs text-amber-400">
+                {maxWidth === 0 ? "100%" : `${maxWidth}px`}
+              </span>
+            </div>
           </div>
 
-          <div className="flex w-full sm:w-auto sm:min-w-[220px] items-center gap-3 flex-1 sm:flex-initial">
-            <input
-              type="range"
-              min={600}
-              max={1800}
-              step={20}
-              value={maxWidth === 0 ? 1800 : maxWidth}
-              onChange={(e) => {
-                setMaxWidth(Number(e.target.value));
-                setIsDirty(true);
-              }}
-              aria-label="Ajustar ancho de grilla en píxeles"
-              className="w-full sm:w-40 accent-amber-400"
-            />
-            <span className="w-20 text-right font-mono text-xs text-amber-400">
-              {maxWidth === 0 ? "100%" : `${maxWidth}px`}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Columnas: <span className="text-amber-400">{cols}</span>
+              </span>
+              {cols < 24 && (
+                <div className="flex sm:hidden items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={addLeftColumn}
+                    className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs font-medium text-amber-300"
+                  >
+                    + Izq
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addRightColumn}
+                    className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs font-medium text-amber-300"
+                  >
+                    + Der
+                  </button>
+                </div>
+              )}
+              {cols > 12 && (
+                <button
+                  type="button"
+                  onClick={removeSideColumn}
+                  title="Quitar 1 columna"
+                  className="rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1 text-xs text-zinc-400 hover:border-zinc-700 hover:text-white transition"
+                >
+                  − Quitar columna
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowGuides((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-medium transition ${
+                showGuides
+                  ? "border-zinc-700 bg-zinc-800 text-zinc-100"
+                  : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white"
+              }`}
+            >
+              <Grid className="h-3.5 w-3.5" />
+              <span>{showGuides ? "Ocultar guías" : "Mostrar guías"}</span>
+            </button>
           </div>
         </div>
 
@@ -1140,17 +1397,40 @@ export function PortfolioEditor({
           </div>
 
           <div
-            ref={containerRef}
-            style={{ maxWidth: maxWidth > 0 ? `${maxWidth}px` : "100%" }}
-            className="relative mx-auto w-full min-h-[420px]"
+            ref={outerRef}
+            style={{
+              maxWidth: maxWidth > 0 ? `${maxWidth}px` : "100%",
+              gap: `${effectiveGap}px`,
+            }}
+            className="mx-auto flex w-full items-stretch"
           >
-            {/* 12-column subtle visual guide */}
+            {showSideButtons && (
+              <button
+                type="button"
+                onClick={addLeftColumn}
+                style={{ width: `${colWidth}px` }}
+                title="Agregar 1 columna a la izquierda"
+                aria-label="Agregar 1 columna a la izquierda"
+                className="group flex shrink-0 flex-col items-center justify-center rounded-xl border-2 border-dashed border-amber-400/60 bg-amber-400/10 text-amber-400 hover:border-amber-400 hover:bg-amber-400/20 transition"
+              >
+                <Plus className="h-5 w-5 transition group-hover:scale-110" />
+              </button>
+            )}
+
+            <div
+              style={{ width: mounted ? `${gridWidth}px` : "100%" }}
+              className="relative shrink-0 min-h-[420px]"
+            >
+            {/* Dynamic column subtle visual guide */}
             {showGuides && photos.length > 0 && (
               <div
-                className="pointer-events-none absolute inset-0 grid grid-cols-12"
-                style={{ gap: `${gap}px` }}
+                className="pointer-events-none absolute inset-0 grid"
+                style={{
+                  gap: `${effectiveGap}px`,
+                  gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+                }}
               >
-                {Array.from({ length: 12 }).map((_, idx) => (
+                {Array.from({ length: cols }).map((_, idx) => (
                   <div
                     key={idx}
                     className={`h-full rounded-lg border border-dashed ${
@@ -1191,9 +1471,9 @@ export function PortfolioEditor({
                   <ReactGridLayout
                     className="layout"
                     layout={layout}
-                    cols={12}
+                    cols={cols}
                     rowHeight={effectiveRowHeight}
-                    width={width}
+                    width={gridWidth}
                     margin={[effectiveGap, effectiveGap]}
                     containerPadding={[0, 0]}
                     compactType={compactVertical ? "vertical" : null}
@@ -1352,6 +1632,20 @@ export function PortfolioEditor({
                   </ReactGridLayout>
                 </div>
               )
+            )}
+            </div>
+
+            {showSideButtons && (
+              <button
+                type="button"
+                onClick={addRightColumn}
+                style={{ width: `${colWidth}px` }}
+                title="Agregar 1 columna a la derecha"
+                aria-label="Agregar 1 columna a la derecha"
+                className="group flex shrink-0 flex-col items-center justify-center rounded-xl border-2 border-dashed border-amber-400/60 bg-amber-400/10 text-amber-400 hover:border-amber-400 hover:bg-amber-400/20 transition"
+              >
+                <Plus className="h-5 w-5 transition group-hover:scale-110" />
+              </button>
             )}
           </div>
         </div>

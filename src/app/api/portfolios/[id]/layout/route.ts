@@ -22,7 +22,7 @@ export async function PUT(
   const { id } = await params;
   const portfolio = await prisma.portfolio.findFirst({
     where: { id, userId: user.id },
-    select: { id: true },
+    select: { id: true, cols: true },
   });
 
   if (!portfolio) {
@@ -36,6 +36,8 @@ export async function PUT(
     const body = await request.json();
     const items: LayoutEntry[] = Array.isArray(body.items) ? body.items : [];
 
+    const maxCols = Math.max(12, Math.min(24, portfolio.cols || 12));
+
     await prisma.$transaction([
       ...items.map((item) =>
         prisma.photoItem.updateMany({
@@ -44,9 +46,12 @@ export async function PUT(
             portfolioId: portfolio.id,
           },
           data: {
-            x: Math.max(0, Math.min(11, Math.round(Number(item.x) || 0))),
+            x: Math.max(
+              0,
+              Math.min(maxCols - 1, Math.round(Number(item.x) || 0))
+            ),
             y: Math.max(0, Math.round(Number(item.y) || 0)),
-            w: Math.max(1, Math.min(12, Math.round(Number(item.w) || 4))),
+            w: Math.max(1, Math.min(maxCols, Math.round(Number(item.w) || 4))),
             h: Math.max(1, Math.min(24, Math.round(Number(item.h) || 4))),
           },
         })

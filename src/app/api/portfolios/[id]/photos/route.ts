@@ -78,7 +78,7 @@ export async function POST(
         const naturalHeight = Math.max(1, Number(item.naturalHeight) || 800);
         const { w, h } = suggestGridDimensions(naturalWidth, naturalHeight);
 
-        if (cursorX + w > 12) {
+        if (cursorX + w > (portfolio.cols || 12)) {
           cursorX = 0;
           cursorY += rowMaxH || 4;
           rowMaxH = 0;
@@ -138,7 +138,7 @@ export async function POST(
           thumbEntry instanceof File ? await saveUploadedImage(thumbEntry) : null;
         const { w, h } = suggestGridDimensions(naturalWidth, naturalHeight);
 
-        if (cursorX + w > 12) {
+        if (cursorX + w > (portfolio.cols || 12)) {
           cursorX = 0;
           cursorY += rowMaxH || 4;
           rowMaxH = 0;

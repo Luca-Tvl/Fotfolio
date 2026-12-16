@@ -20,6 +20,7 @@ export interface PublicPhoto {
 
 export function PublicPortfolioGrid({
   photos,
+  cols = 12,
   maxWidth = 1200,
   gap,
   rowHeight,
@@ -27,6 +28,7 @@ export function PublicPortfolioGrid({
   theme,
 }: {
   photos: PublicPhoto[];
+  cols?: number;
   maxWidth?: number;
   gap: number;
   rowHeight: number;
@@ -141,7 +143,7 @@ export function PublicPortfolioGrid({
         <ReactGridLayout
           className="layout"
           layout={layout}
-          cols={12}
+          cols={cols}
           rowHeight={effectiveRowHeight}
           width={width}
           margin={[gap, gap]}
